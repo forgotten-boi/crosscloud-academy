@@ -1,0 +1,119 @@
+{
+  "id": "foundations-account-model",
+  "domainId": "foundations",
+  "title": "Subscriptions and resource groups are gone",
+  "subtitle": "How to organise an AWS estate when the containers you relied on do not exist",
+  "difficulty": "beginner",
+  "readingMinutes": 9,
+  "tags": ["account", "organizations", "resource group", "tags", "landing zone"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "A subscription maps reasonably well onto an AWS account. A resource group maps onto nothing, and that absence shapes more of the AWS experience than any other single difference.",
+        "On Azure, a resource group is a real container. It has a lifecycle — delete it and everything inside goes with it — a location, and a natural scope for RBAC and cost. AWS has no such object. What it has instead is a very cheap account boundary and a strong convention of tagging."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "What replaces what",
+      "columns": ["Azure concept", "AWS answer", "What you lose or gain"],
+      "rows": [
+        ["Management group", "Organizations OU", "Direct match; SCPs inherit down the tree"],
+        ["Subscription", "AWS account", "Stronger isolation, separate quotas, separate bill"],
+        ["Resource group (lifecycle)", "CloudFormation stack", "Delete the stack, delete its resources — but only if it created them"],
+        ["Resource group (grouping/query)", "Tags + Resource Groups", "A saved tag query; a resource can be in many"],
+        ["Resource group (RBAC scope)", "Account boundary or ARN patterns in policies", "Finer-grained, but you write it out"],
+        ["Resource group (cost view)", "Cost allocation tags or a separate account", "Works well, but only after tags are activated"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "The trap almost every Azure team falls into",
+      "body": [
+        "Create one big AWS account, then reproduce resource groups with a `ResourceGroup` tag. It works, briefly.",
+        "What it does not give you is a blast radius. A misconfigured IAM policy, a runaway Lambda, or a service quota exhausted by one team now affects every workload in the account. Retrofitting account separation after a year of shared infrastructure is a project in its own right.",
+        "AWS accounts are free to create and are the intended isolation unit. Reach for a new account earlier than instinct suggests."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "A workable starting structure",
+      "body": [
+        "The common shape is one AWS Organization, a management account that runs nothing, and separate accounts per environment per workload — or at minimum per environment. Production in its own account is the single highest-value split, because it makes 'I ran that against the wrong thing' structurally impossible rather than merely discouraged.",
+        "AWS Control Tower automates the setup of this pattern (organisation, log archive account, audit account, guardrails). It is worth using if you are starting fresh; it is worth understanding even if you build the equivalent by hand."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Two ways to organise the same estate",
+      "azureTitle": "Azure, as you probably have it",
+      "awsTitle": "AWS, the equivalent",
+      "azure": [
+        "One subscription per environment",
+        "rg-payments-prod, rg-payments-dev, rg-shared-prod",
+        "RBAC assigned at resource group scope",
+        "Cost analysis grouped by resource group",
+        "Azure Policy at management group scope"
+      ],
+      "aws": [
+        "One account per environment (often per workload too)",
+        "Tags: Workload=payments, Environment=prod, Owner=team-payments",
+        "Permission sets per account via IAM Identity Center",
+        "Cost Explorer grouped by account, then by tag",
+        "SCPs at the OU, AWS Config rules for detection"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Tags are not optional here",
+      "body": [
+        "On Azure, tags are a nice-to-have because resource groups already give you grouping. On AWS they carry real weight: cost attribution, AWS Backup resource selection, Resource Groups, Systems Manager targeting and attribute-based access control all key off them.",
+        "Two properties make them easy to get wrong. Cost allocation tags must be explicitly activated in the billing console before they show up in reports, and activation is not retroactive — spend before that date is simply untagged forever. And nothing enforces tags by default, so a resource created in a hurry is invisible to every one of those systems."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Enforcing tags at creation",
+      "note": "An SCP denies the API call outright when a required tag is missing. This is the preventive control; AWS Config gives you the detective one.",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "SCP: require an Environment tag on new EC2 instances",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"DenyRunInstancesWithoutEnvironmentTag\",\n      \"Effect\": \"Deny\",\n      \"Action\": \"ec2:RunInstances\",\n      \"Resource\": \"arn:aws:ec2:*:*:instance/*\",\n      \"Condition\": {\n        \"Null\": {\n          \"aws:RequestTag/Environment\": \"true\"\n        }\n      }\n    }\n  ]\n}"
+        },
+        {
+          "cloud": "azure",
+          "language": "json",
+          "label": "Azure Policy equivalent (for reference)",
+          "code": "{\n  \"if\": {\n    \"field\": \"tags['Environment']\",\n    \"exists\": \"false\"\n  },\n  \"then\": {\n    \"effect\": \"deny\"\n  }\n}"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Getting lifecycle back",
+      "body": [
+        "The one thing that genuinely reproduces 'delete the resource group and everything in it' is a CloudFormation stack (or a CDK app, or a Terraform workspace — same idea).",
+        "This is a strong argument for provisioning everything through IaC from the start. Resources created by hand in the console have no group, no lifecycle, and no owner, and they are the usual source of orphaned spend six months in."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Decisions to make before the second workload",
+      "items": [
+        { "id": "org", "text": "AWS Organization created, management account runs no workloads" },
+        { "id": "accounts", "text": "Account-per-environment decided (at minimum, prod is separate)" },
+        { "id": "tagstd", "text": "Required tag keys agreed: Workload, Environment, Owner, CostCentre" },
+        { "id": "tagactivate", "text": "Cost allocation tags activated in the billing console" },
+        { "id": "scp", "text": "At least one SCP enforcing required tags or blocking unused regions" },
+        { "id": "iac", "text": "Everything provisioned through IaC, so the lifecycle exists somewhere" }
+      ]
+    }
+  ],
+  "related": ["foundations-first-week", "operations-cost-model", "devops-iac"]
+}

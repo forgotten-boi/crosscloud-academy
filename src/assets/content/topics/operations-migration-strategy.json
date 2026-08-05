@@ -1,0 +1,146 @@
+{
+  "id": "operations-migration-strategy",
+  "domainId": "operations",
+  "title": "Sequencing a real migration",
+  "subtitle": "The 7 Rs, wave planning, and moving the risky things while you can still roll back",
+  "difficulty": "advanced",
+  "readingMinutes": 14,
+  "tags": ["strategy", "waves", "rehost", "replatform", "cutover", "rollback"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "The technical mappings in this guide tell you what each thing becomes. This page is about the order you do it in, which is where migrations actually succeed or stall.",
+        "The pattern in failed migrations is consistent: everything moves at once, the team discovers three unmapped dependencies mid-cutover, and there is no way back because the source was decommissioned on schedule. The pattern in successful ones is equally consistent: small waves, reversible cutovers, and the hardest workload attempted second rather than last."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "The 7 Rs, applied honestly",
+      "columns": ["Strategy", "What it means", "When it is right"],
+      "rows": [
+        ["Retire", "Turn it off", "Always check first — every estate has services nobody uses. The cheapest migration is the one you do not do"],
+        ["Retain", "Leave it on Azure for now", "Legitimate. A hybrid estate for 18 months is normal, not a failure"],
+        ["Rehost", "Lift and shift to EC2", "Fast, low risk, no cloud-native benefit. Good for buying time on a datacentre exit"],
+        ["Replatform", "Move with targeted changes — VM to ECS, self-managed DB to RDS", "The sweet spot for most workloads"],
+        ["Repurchase", "Replace with SaaS", "For commodity workloads you were only running because you had to"],
+        ["Refactor", "Redesign for AWS-native services", "Reserve for workloads where the business case is clear. It is the most expensive option"],
+        ["Relocate", "Move VMware workloads wholesale", "Niche, but genuinely fast where it applies"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Do not refactor everything on the way across",
+      "body": [
+        "The temptation is enormous: since you are rewriting the deployment anyway, why not move to serverless, split the monolith and adopt event sourcing?",
+        "Because you have then combined two risky projects into one, and when something breaks you cannot tell which change caused it. The migration's success criterion becomes entangled with an architecture bet.",
+        "Move first with the smallest change that works. Refactor afterwards, as separate work, with its own justification. The exceptions are the places where the mapping forces your hand anyway — Cosmos DB to DynamoDB, Durable Functions to Step Functions, Service Fabric to anything."
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "Wave planning",
+      "steps": [
+        {
+          "title": "Inventory, including the things nobody owns",
+          "detail": "Azure Resource Graph gives you the resource list. What it does not give you is dependencies and owners — that comes from CloudTrail-equivalent logs, network flow data, and asking people. AWS Application Discovery Service builds the dependency map on the AWS side. Budget real time for this; the surprises found here are cheap, and the same surprises found during cutover are not."
+        },
+        {
+          "title": "Group by dependency, not by team",
+          "detail": "A wave is a set of components that must move together because they talk to each other synchronously. Splitting a chatty pair across waves means either cross-cloud latency or a temporary integration you will throw away."
+        },
+        {
+          "title": "Wave zero: the landing zone",
+          "detail": "Accounts, Organization, SCPs, networking, identity federation, CI/CD roles, logging, budgets, tagging. Nothing user-facing. Getting this wrong is expensive to fix once workloads depend on it."
+        },
+        {
+          "title": "Wave one: something real but low-stakes",
+          "detail": "An internal tool with genuine users. Not a hello-world — you need to exercise the whole path including deployment, monitoring and on-call. This wave's purpose is learning."
+        },
+        {
+          "title": "Wave two: the hardest thing you have to move",
+          "detail": "Counter-intuitive, and important. Attempt the frightening workload early, while there is schedule left to absorb what you learn. Leaving it until last guarantees the discovery lands when you have no slack."
+        },
+        {
+          "title": "Remaining waves: batch by similarity",
+          "detail": "Once patterns are established, similar workloads move quickly. This is where the pace picks up and where reusable IaC modules pay for themselves."
+        },
+        {
+          "title": "Decommission, deliberately",
+          "detail": "A scheduled step with its own date, not something that happens by neglect. Until it happens you are paying for both clouds — that is fine, but it should be a decision."
+        }
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Make every cutover reversible",
+      "body": [
+        "The single most valuable property of a migration plan is that any individual cutover can be undone in minutes without data loss. It converts a high-stakes event into an ordinary deployment.",
+        "For stateless services this is DNS: run both, shift traffic with a weighted Route 53 record, shift it back if the error rate moves. For data, it is dual-write plus a reversible read switch — write to both, read from the old system, flip reads when you are ready, flip back if you are wrong.",
+        "The property to preserve is that no data exists only in the new system until you have decided to commit. Once that is true, the cutover stops being frightening."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Two ways to run a cutover",
+      "azureTitle": "Big bang",
+      "awsTitle": "Reversible",
+      "azure": [
+        "Long change window, often overnight",
+        "Everything moves at once",
+        "Rollback means restoring from backup",
+        "Success is judged in the morning",
+        "The source is decommissioned to force commitment",
+        "Failure is highly visible"
+      ],
+      "aws": [
+        "A normal working day",
+        "One component, with dependencies already in place",
+        "Rollback is a DNS or feature-flag change",
+        "Success is judged by dashboards over hours",
+        "The source stays read-only for an agreed period",
+        "Failure is a shrug and a retry next week"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "The dependencies that hurt",
+      "body": [
+        "Some things are easy to miss in an inventory and expensive to find during cutover. From most to least commonly overlooked:",
+        "**Hardcoded endpoints** in configuration files, other teams' code, partner integrations and firewall allowlists. Search for `.azurewebsites.net`, `.blob.core.windows.net`, `.database.windows.net` and `.servicebus.windows.net` across every repository you have access to — and then ask the teams you do not.",
+        "**Outbound IP allowlists.** Partners who allowlisted your Azure egress addresses need the new NAT gateway Elastic IPs, and that is a change request with someone else's lead time. Start it early.",
+        "**Scheduled jobs** living in places nobody looks: Azure Automation runbooks, Logic Apps, a Windows scheduled task on a VM someone built in 2019.",
+        "**Certificates and domains.** Who owns the DNS zone, who can change the nameservers, and when do the current certificates expire.",
+        "**Identity.** Every service principal and managed identity in the workload needs an AWS counterpart, and the permission mapping is not mechanical."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Per-wave checklist",
+      "items": [
+        { "id": "owner", "text": "Every component in the wave has a named owner" },
+        { "id": "deps", "text": "Dependency map validated with flow data, not just with architecture diagrams" },
+        { "id": "endpoints", "text": "Repositories searched for hardcoded Azure endpoints" },
+        { "id": "allowlist", "text": "Partner IP allowlist changes requested, with their lead time accounted for" },
+        { "id": "reversible", "text": "Cutover is reversible — dual-write in place, or traffic shifting by DNS" },
+        { "id": "rehearsed", "text": "The cutover rehearsed end to end in a lower environment" },
+        { "id": "criteria", "text": "Success and rollback criteria written down before the day, with a named decision maker" },
+        { "id": "observability", "text": "Monitoring and alerting live on the AWS side before traffic arrives, not after" },
+        { "id": "oncall", "text": "On-call knows the new system exists and has a runbook for it" },
+        { "id": "decom", "text": "Source retention period agreed and a decommission date in the calendar" }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Run both clouds for a while, on purpose",
+      "body": [
+        "Paying for two clouds simultaneously feels wasteful and gets challenged in every steering meeting. It is the cheapest insurance in the whole programme.",
+        "The alternative — decommissioning the source on cutover day to save a month of spend — is what turns a recoverable problem into an incident. Put the duplicate running cost in the budget from the start, with an explicit end date, so it is a planned line item rather than an overrun."
+      ]
+    }
+  ],
+  "related": ["operations-cost-model", "data-relational-migration", "storage-moving-the-data"]
+}

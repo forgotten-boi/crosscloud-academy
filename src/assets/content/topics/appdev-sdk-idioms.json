@@ -1,0 +1,159 @@
+{
+  "id": "appdev-sdk-idioms",
+  "domainId": "appdev",
+  "title": "Reading and writing AWS SDK code",
+  "subtitle": "Commands, paginators, errors and retries in the SDK for JavaScript v3",
+  "difficulty": "intermediate",
+  "readingMinutes": 12,
+  "tags": ["sdk", "aws sdk v3", "pagination", "errors", "retries", "typescript"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "The AWS SDK for JavaScript v3 looks different from every other cloud SDK you have used, and the shape is worth understanding rather than tolerating. Four patterns cover almost everything: commands, paginators, error names, and waiters.",
+        "The .NET, Python (boto3) and Java SDKs keep a more conventional method-per-operation shape. If you work in those, skim the error handling and retry sections and skip the rest."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "1. Commands",
+      "body": [
+        "Every operation is an object you construct and pass to `client.send()`. This exists so bundlers can drop the operations you do not use — which matters a great deal for Lambda cold starts and browser bundles.",
+        "The trade-off is more imports and more ceremony. Import the client and the commands you need, construct the client once at module scope, and it reads fine after a week."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The command pattern",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Client once, commands per call",
+          "code": "import {\n  DynamoDBClient,\n} from '@aws-sdk/client-dynamodb';\nimport {\n  DynamoDBDocumentClient,\n  GetCommand,\n  PutCommand,\n} from '@aws-sdk/lib-dynamodb';\n\n// Module scope. Creating a client per request wastes connection reuse\n// and, in Lambda, adds measurable latency to every invocation.\nconst ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));\n\nexport async function getOrder(id: string) {\n  const { Item } = await ddb.send(\n    new GetCommand({ TableName: 'shop', Key: { pk: `ORDER#${id}`, sk: 'META' } }),\n  );\n  return Item;\n}"
+        },
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "What you are used to",
+          "code": "const container = cosmos.database('shop').container('orders');\nconst { resource } = await container.item(id, partitionKey).read();"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Use lib-dynamodb, not the raw client",
+      "body": [
+        "`@aws-sdk/client-dynamodb` speaks the wire format, where every value is wrapped in its type: `{ \"total\": { \"N\": \"149.99\" } }`.",
+        "`@aws-sdk/lib-dynamodb`'s `DynamoDBDocumentClient` marshals plain JavaScript objects for you. There is no reason to hand-write attribute-value maps in application code, and doing so is a common early mistake that makes every DynamoDB call three times longer than it needs to be."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "2. Paginators",
+      "body": [
+        "Most list operations are paginated with a continuation token, and the SDK ships async-iterable paginators so you never handle the token yourself. Use them. Hand-rolled `while (NextToken)` loops are where truncated results come from — a `ListObjectsV2` that returns 1000 items and stops looks like a complete answer."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Pagination",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "The paginator",
+          "code": "import { S3Client, paginateListObjectsV2 } from '@aws-sdk/client-s3';\n\nconst s3 = new S3Client({});\n\nlet total = 0;\nfor await (const page of paginateListObjectsV2(\n  { client: s3, pageSize: 1000 },\n  { Bucket: 'my-app-uploads', Prefix: 'customers/' },\n)) {\n  for (const object of page.Contents ?? []) {\n    total += object.Size ?? 0;\n  }\n}\n\n// Same pattern across services: paginateQuery, paginateScan,\n// paginateListFunctions, paginateDescribeInstances …"
+        }
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "3. Errors are matched by name",
+      "body": [
+        "AWS errors do not come as a class hierarchy you catch by type. Each carries a `name` — `NoSuchKey`, `ConditionalCheckFailedException`, `ResourceNotFoundException`, `ThrottlingException` — and that string is what you branch on.",
+        "The other useful piece is `$metadata`, which carries the HTTP status code, the request id and the attempt count. Log the request id: it is what AWS Support will ask for, and it is the only way to correlate a failure with anything on their side."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Error handling",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Branching on error name",
+          "code": "import { S3ServiceException } from '@aws-sdk/client-s3';\n\ntry {\n  const object = await s3.send(new GetObjectCommand({ Bucket, Key }));\n  return object;\n} catch (error) {\n  if (error instanceof S3ServiceException) {\n    // The name is the contract, not the class.\n    if (error.name === 'NoSuchKey') return null;\n\n    console.error(JSON.stringify({\n      level: 'error',\n      msg: 'S3 request failed',\n      errorName: error.name,\n      status: error.$metadata.httpStatusCode,\n      requestId: error.$metadata.requestId,   // quote this to support\n      attempts: error.$metadata.attempts,\n    }));\n  }\n  throw error;\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Conditional writes",
+          "code": "import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';\n\ntry {\n  await ddb.send(new PutCommand({\n    TableName: 'shop',\n    Item: order,\n    // Insert-only: fail if this key already exists.\n    ConditionExpression: 'attribute_not_exists(pk)',\n  }));\n} catch (error) {\n  if (error instanceof ConditionalCheckFailedException) {\n    throw new OrderAlreadyExistsError(order.pk);\n  }\n  throw error;\n}"
+        }
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "4. Retries and throttling",
+      "body": [
+        "The SDK retries transient failures and throttles automatically — three attempts by default, with exponential backoff and jitter. For most code this is enough and you should not add your own retry loop on top; nested retries turn a brief throttle into a long stall.",
+        "Where it matters, switch the retry mode to `adaptive`, which adds client-side rate limiting that backs off when the service is throttling you. That is the right setting for bulk operations against DynamoDB or S3.",
+        "The exception to 'the SDK handles it' is batch APIs. `BatchWriteItem`, `PutRecords`, `PutEvents` and `SendMessageBatch` return HTTP 200 with a list of failed entries. Those are not exceptions and the SDK will not retry them — checking and re-submitting is your code's job."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Retries and waiters",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Configuring retries",
+          "code": "const ddb = new DynamoDBClient({\n  maxAttempts: 5,\n  retryMode: 'adaptive',   // client-side rate limiting on throttles\n  requestHandler: { requestTimeout: 3_000, connectionTimeout: 1_000 },\n});"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Unprocessed items must be resubmitted",
+          "code": "import { BatchWriteCommand } from '@aws-sdk/lib-dynamodb';\n\nlet request = { RequestItems: { shop: writes } };\n\nfor (let attempt = 0; attempt < 5; attempt++) {\n  const result = await ddb.send(new BatchWriteCommand(request));\n  const unprocessed = result.UnprocessedItems ?? {};\n\n  if (Object.keys(unprocessed).length === 0) break;\n\n  // Not an error. Not retried for you. Back off and resubmit.\n  await new Promise((r) => setTimeout(r, 2 ** attempt * 100));\n  request = { RequestItems: unprocessed };\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Waiters instead of polling loops",
+          "code": "import { waitUntilBucketExists } from '@aws-sdk/client-s3';\n\n// Correct backoff and a real timeout, rather than a hand-written\n// while loop with a sleep in it.\nawait waitUntilBucketExists(\n  { client: s3, maxWaitTime: 60 },\n  { Bucket: 'my-app-uploads' },\n);"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Quick translation",
+      "columns": ["Azure SDK", "AWS SDK v3", "Note"],
+      "rows": [
+        ["`client.method(args)`", "`client.send(new MethodCommand(args))`", "Enables tree-shaking"],
+        ["`for await (const x of client.listX())`", "`for await (const page of paginateListX(...))`", "Paginators yield pages, not items"],
+        ["`catch (e) { if (e.statusCode === 404) }`", "`catch (e) { if (e.name === 'NoSuchKey') }`", "Name, not status"],
+        ["`RestError.request.requestId`", "`error.$metadata.requestId`", "Log it"],
+        ["Retry options on client options", "`maxAttempts`, `retryMode`", "`adaptive` for bulk work"],
+        ["`@azure/identity` credential object", "Nothing — the chain is implicit", "Empty constructor"]
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Code review checklist",
+      "items": [
+        { "id": "scope", "text": "Clients constructed at module scope, not per request" },
+        { "id": "doc", "text": "DynamoDB access uses DocumentClient, not raw attribute values" },
+        { "id": "pager", "text": "Every list operation uses a paginator" },
+        { "id": "batch", "text": "Batch APIs check for unprocessed or failed entries" },
+        { "id": "name", "text": "Errors matched by `name`, with requestId logged" },
+        { "id": "noretry", "text": "No hand-written retry loop wrapping SDK calls that already retry" },
+        { "id": "timeouts", "text": "Request timeouts set on latency-sensitive paths" }
+      ]
+    }
+  ],
+  "related": ["appdev-credentials-in-code", "storage-blob-to-s3", "data-cosmos-to-dynamodb"]
+}

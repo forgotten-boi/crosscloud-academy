@@ -1,0 +1,149 @@
+{
+  "id": "data-relational-migration",
+  "domainId": "data",
+  "title": "Moving a relational database",
+  "subtitle": "Engine choice, DMS with change data capture, and a cutover that can be reversed",
+  "difficulty": "intermediate",
+  "readingMinutes": 12,
+  "tags": ["sql", "rds", "aurora", "dms", "cutover", "cdc"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Relational migrations are the well-trodden path. AWS DMS with change data capture makes a low-downtime cutover genuinely achievable, and for same-engine moves — Postgres to Postgres, MySQL to MySQL — the data half is close to mechanical.",
+        "The work is in three places: picking the target engine, finding the Azure-specific features your schema depends on, and designing a cutover you can reverse."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Target selection",
+      "columns": ["Source", "Default target", "When to choose otherwise"],
+      "rows": [
+        ["Azure Database for PostgreSQL", "Aurora PostgreSQL", "RDS for PostgreSQL if you need an extension Aurora lacks, or want the plainest possible engine"],
+        ["Azure Database for MySQL", "Aurora MySQL", "RDS for MySQL for the same reasons"],
+        ["Azure SQL Database", "RDS for SQL Server", "Consider Babelfish for Aurora PostgreSQL if you want to leave SQL Server licensing behind"],
+        ["SQL Managed Instance", "RDS for SQL Server", "RDS Custom if you need OS access, custom CLR or specific patch control"],
+        ["SQL Server on a VM", "SQL Server on EC2", "The straight rehost; move to RDS later as a separate step"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Audit for Azure-specific features first",
+      "body": [
+        "This is the step teams skip, and it is the one that turns a two-week migration into a two-month one. Before estimating anything, grep the schema and the application for:",
+        "**Azure SQL**: elastic queries, external tables over blob storage, `sp_invoke_external_rest_endpoint`, temporal tables with Azure-specific retention, Azure-specific DMVs, elastic pools.",
+        "**Azure Postgres/MySQL**: extensions available on Azure but not on the target engine version, `azure_` prefixed functions, Azure AD authentication in connection strings.",
+        "**Everywhere**: managed identity in connection strings, private endpoint DNS names, and anything that assumes the database is reachable from outside a VNet."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "How DMS works, in one paragraph",
+      "body": [
+        "You create a replication instance (an EC2 instance DMS manages), define a source endpoint and a target endpoint, and create a task. A full-load task copies existing rows. A full-load-plus-CDC task copies existing rows and then keeps applying changes from the source's transaction log indefinitely.",
+        "That last mode is what makes a short cutover possible: the target stays within seconds of the source for as long as you like, so you can test against real, current data and then cut over during a brief write freeze rather than a long outage."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "A DMS task, and what to watch",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Creating and monitoring",
+          "code": "aws dms create-replication-task \\\n  --replication-task-identifier orders-migration \\\n  --source-endpoint-arn arn:aws:dms:eu-west-1:123456789012:endpoint:AZURESRC \\\n  --target-endpoint-arn arn:aws:dms:eu-west-1:123456789012:endpoint:AURORATGT \\\n  --replication-instance-arn arn:aws:dms:eu-west-1:123456789012:rep:REPINST \\\n  --migration-type full-load-and-cdc \\\n  --table-mappings file://table-mappings.json\n\n# The number that matters during cutover: how far behind is the target?\naws dms describe-replication-tasks \\\n  --query 'ReplicationTasks[].{Task:ReplicationTaskIdentifier,Status:Status,Pct:ReplicationTaskStats.FullLoadProgressPercent}'\n\n# CDCLatencyTarget and CDCLatencySource in CloudWatch are the\n# authoritative lag metrics. Cut over when they are near zero."
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Table mappings — select and rename",
+          "code": "{\n  \"rules\": [\n    {\n      \"rule-type\": \"selection\",\n      \"rule-id\": \"1\",\n      \"rule-name\": \"include-app-schema\",\n      \"object-locator\": { \"schema-name\": \"app\", \"table-name\": \"%\" },\n      \"rule-action\": \"include\"\n    },\n    {\n      \"rule-type\": \"selection\",\n      \"rule-id\": \"2\",\n      \"rule-name\": \"skip-audit-history\",\n      \"object-locator\": { \"schema-name\": \"app\", \"table-name\": \"audit_history\" },\n      \"rule-action\": \"exclude\"\n    },\n    {\n      \"rule-type\": \"transformation\",\n      \"rule-id\": \"3\",\n      \"rule-name\": \"lowercase-schema\",\n      \"rule-target\": \"schema\",\n      \"object-locator\": { \"schema-name\": \"app\" },\n      \"rule-action\": \"convert-lowercase\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "DMS moves data, not schema objects",
+      "body": [
+        "DMS creates target tables with a best-effort type mapping. It does not reliably bring across secondary indexes, foreign keys, check constraints, sequences, triggers, stored procedures, functions or views.",
+        "The standard approach: create the schema on the target properly first (with your own migration scripts, or with the Schema Conversion Tool for cross-engine moves), drop or disable the secondary indexes and foreign keys for the bulk load so it runs fast, then recreate them before CDC catches up.",
+        "Verify they exist before cutover. A target missing its indexes will pass a row-count check and then fall over under production load."
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "Cutover sequence",
+      "steps": [
+        {
+          "title": "Provision the target and create the schema",
+          "detail": "Right-sized instance, Multi-AZ if production, parameter group reviewed. Create schema objects with your own tooling."
+        },
+        {
+          "title": "Full load with constraints relaxed",
+          "detail": "Drop secondary indexes and disable foreign keys for speed. Note the duration — it informs the cutover window."
+        },
+        {
+          "title": "Recreate indexes and constraints, then start CDC",
+          "detail": "From here the target tracks the source. Let it run for days while you test."
+        },
+        {
+          "title": "Validate",
+          "detail": "Row counts per table, checksums on the largest tables, and a real application test suite pointed at the target. DMS data validation can do the row-level comparison for you."
+        },
+        {
+          "title": "Rehearse the cutover",
+          "detail": "In a lower environment, with the same steps and the same stopwatch. The rehearsal is where you discover the connection string lives in three places."
+        },
+        {
+          "title": "Cut over: freeze writes, drain, switch, verify",
+          "detail": "Stop writes at the application. Wait for CDC lag to reach zero. Switch the connection string. Run smoke tests. This is usually minutes."
+        },
+        {
+          "title": "Keep the source running, read-only",
+          "detail": "Do not decommission on cutover day. Set the source read-only and keep it for an agreed period."
+        }
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Connection handling changes more than you expect",
+      "body": [
+        "Two AWS-specific concerns are worth designing for rather than discovering.",
+        "**Connection storms from serverless.** A Lambda scaling to 500 concurrent executions opens 500 database connections, which will exhaust a modest Postgres instance. RDS Proxy sits in front, pools connections, and is the standard answer. There is no Azure equivalent you are porting — this is a new component.",
+        "**IAM database authentication.** Supported engines let a client authenticate with a short-lived IAM token instead of a stored password. It removes a secret entirely and is worth adopting during the migration rather than as a follow-up, because it changes the connection code."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Connecting with an IAM token instead of a password",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "IAM auth to RDS Postgres",
+          "code": "import { Signer } from '@aws-sdk/rds-signer';\nimport { Pool } from 'pg';\n\nconst signer = new Signer({\n  region: 'eu-west-1',\n  hostname: process.env.DB_HOST!,\n  port: 5432,\n  username: 'app_user',\n});\n\nconst pool = new Pool({\n  host: process.env.DB_HOST,\n  port: 5432,\n  user: 'app_user',\n  database: 'orders',\n  ssl: { rejectUnauthorized: true },\n  // The token is short-lived, so generate it per connection.\n  password: async () => signer.getAuthToken(),\n});"
+        }
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Migration checklist",
+      "items": [
+        { "id": "audit", "text": "Azure-specific SQL features and extensions audited and addressed" },
+        { "id": "schema", "text": "Schema objects created on the target by your own tooling, not left to DMS" },
+        { "id": "indexes", "text": "Indexes and constraints verified present on the target before cutover" },
+        { "id": "validate", "text": "DMS data validation or an independent row/checksum comparison run" },
+        { "id": "rehearse", "text": "Cutover rehearsed end to end in a lower environment" },
+        { "id": "connstr", "text": "Every place the connection string lives is known and scripted" },
+        { "id": "proxy", "text": "RDS Proxy in place if serverless compute connects to the database" },
+        { "id": "secrets", "text": "Credentials in Secrets Manager with rotation, or IAM auth in use" },
+        { "id": "rollback", "text": "Rollback plan written: what you do if smoke tests fail 20 minutes in" }
+      ]
+    }
+  ],
+  "related": ["data-cosmos-to-dynamodb", "security-secrets-and-config", "operations-migration-strategy"]
+}

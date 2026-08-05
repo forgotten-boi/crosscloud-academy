@@ -1,0 +1,140 @@
+{
+  "id": "identity-model-shift",
+  "domainId": "identity",
+  "title": "One directory becomes three services",
+  "subtitle": "Entra ID splits into IAM, IAM Identity Center and Cognito — and each has a different job",
+  "difficulty": "intermediate",
+  "readingMinutes": 11,
+  "tags": ["entra", "iam", "identity center", "cognito", "sso"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "This is the concept that costs Azure developers the most time, and it is worth slowing down for. On Azure, Microsoft Entra ID is one directory that serves three quite different populations: your employees signing in to the portal, your workloads authenticating to each other, and — with Entra External ID — the customers of your application.",
+        "AWS never unified those. It has three services, and knowing which one a given problem belongs to is most of the battle."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Which service for which population",
+      "columns": ["Who is signing in", "On Azure", "On AWS", "Notes"],
+      "rows": [
+        ["Employees, to manage infrastructure", "Entra ID + Azure RBAC", "IAM Identity Center (federating from Entra ID or Okta)", "Hands out short-lived role sessions; no passwords stored in AWS"],
+        ["Workloads, to call other services", "Managed identity + RBAC", "IAM roles", "Credentials come from a metadata endpoint; nothing is stored"],
+        ["Your application's end users", "Entra External ID / B2C", "Amazon Cognito", "Completely separate system; not visible to IAM at all"],
+        ["CI/CD pipelines", "Workload identity federation", "IAM OIDC provider + role", "Same OIDC pattern, no stored secret"],
+        ["Legacy apps needing LDAP/Kerberos", "Entra Domain Services", "AWS Managed Microsoft AD", "Direct match"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "IAM users are not the answer to 'service principal'",
+      "body": [
+        "The instinct is strong: a service principal has a client id and a secret, so an IAM user with an access key ID and a secret access key must be the same thing.",
+        "It is the same shape and the wrong choice. IAM user access keys are long-lived static credentials, and leaked keys are the single most common route into an AWS account. AWS's own guidance is to avoid them.",
+        "For a workload running on AWS, use an IAM role — the credentials are fetched automatically and rotate themselves. For a workload running elsewhere (GitHub Actions, on-premises, even Azure), use OIDC federation to assume a role. The residual cases where a static key is genuinely necessary are rare enough to justify a documented exception."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "The vocabulary that actually matters",
+      "body": [
+        "Four words carry most of the weight, and they mean specific things.",
+        "A **principal** is whoever is making the request — a role session, an IAM user, or an AWS service acting on your behalf. An **identity policy** is attached to a principal and says what it may do. A **resource policy** is attached to a resource (an S3 bucket, an SQS queue, a KMS key) and says who may use it. A **trust policy** is the special resource policy on a role, and says which principals are allowed to assume it at all.",
+        "Azure has the first two concepts. It does not really have the last two, and both are places where 'I granted the permission and it still says denied' comes from."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Granting an app access to storage",
+      "azureTitle": "Azure",
+      "awsTitle": "AWS",
+      "azure": [
+        "1. Enable a system-assigned managed identity on the App Service",
+        "2. Assign it the 'Storage Blob Data Contributor' role, scoped to the storage account",
+        "3. Code uses DefaultAzureCredential — done"
+      ],
+      "aws": [
+        "1. Create an IAM role whose trust policy allows the compute service to assume it",
+        "2. Attach an identity policy allowing s3:GetObject etc. on the specific bucket ARN and its /* objects",
+        "3. Attach the role to the compute (task role / execution role / instance profile)",
+        "4. If the bucket is in another account or encrypted with a customer-managed key, also grant on the bucket policy and the KMS key policy",
+        "5. Code constructs the SDK client with no credentials — done"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Why the extra steps exist",
+      "body": [
+        "Steps 1 and 4 in the AWS column are the ones with no Azure counterpart, and both exist for a reason worth understanding.",
+        "The **trust policy** exists because a role is not owned by a resource the way a managed identity is. It is a standalone object that anything permitted may assume. Saying who may assume it is therefore a separate, explicit decision — and it is what makes cross-account access possible without any shared secret.",
+        "The **resource policy** exists because AWS evaluates permissions as an intersection, and a resource owner gets a say. Within one account, an identity policy is usually enough. Across accounts, both sides must agree: the bucket's policy must name the principal, and the principal's policy must allow the action. Granting only one and expecting it to work is the most common cross-account failure."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "A role, end to end",
+      "note": "Two documents. The trust policy answers 'who can be me'; the identity policy answers 'what can I do'.",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Trust policy — who may assume this role",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Service\": \"ecs-tasks.amazonaws.com\"\n      },\n      \"Action\": \"sts:AssumeRole\",\n      \"Condition\": {\n        \"ArnLike\": {\n          \"aws:SourceArn\": \"arn:aws:ecs:eu-west-1:123456789012:*\"\n        },\n        \"StringEquals\": {\n          \"aws:SourceAccount\": \"123456789012\"\n        }\n      }\n    }\n  ]\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Identity policy — what the role may do",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\"s3:GetObject\", \"s3:PutObject\"],\n      \"Resource\": \"arn:aws:s3:::my-app-uploads/*\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": \"secretsmanager:GetSecretValue\",\n      \"Resource\": \"arn:aws:secretsmanager:eu-west-1:123456789012:secret:prod/db-*\"\n    }\n  ]\n}"
+        },
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "The Azure equivalent, for contrast",
+          "code": "az webapp identity assign \\\n  --name my-app --resource-group rg-payments-prod\n\naz role assignment create \\\n  --assignee <principal-id> \\\n  --role \"Storage Blob Data Contributor\" \\\n  --scope /subscriptions/.../storageAccounts/stpaymentsprod"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Do not hand-write these forever",
+      "body": [
+        "Writing trust and identity policies by hand is educational exactly once. After that, let the tooling do it.",
+        "AWS CDK's `bucket.grantRead(myTaskRole)` generates the correct policy including the two S3 resource shapes and any KMS grants. Terraform's AWS provider has similar helpers. The time saved is real, and so is the reduction in over-broad policies written in frustration."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Cognito is a different product, not a tier",
+      "body": [
+        "If your application signs in customers, that is Cognito, and it is worth evaluating on its own merits rather than assuming parity with Entra External ID.",
+        "Cognito has two halves that are easy to confuse. A **user pool** is a directory: it holds users, handles sign-up, sign-in, MFA and password reset, and issues JWTs. An **identity pool** exchanges a token — from a user pool or from Google, Apple, or a SAML provider — for temporary AWS credentials, so a mobile app can call AWS services directly.",
+        "Many applications need only the user pool. Reach for an identity pool when the client itself must talk to AWS APIs rather than to your backend."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Before you build the first workload",
+      "items": [
+        { "id": "no-users", "text": "Agreed that IAM users with access keys are an exception requiring justification" },
+        { "id": "idc", "text": "Human access goes through IAM Identity Center, ideally federated from Entra ID" },
+        { "id": "roles", "text": "Every workload has its own role — not one shared 'app role'" },
+        { "id": "trust", "text": "Trust policies are scoped with aws:SourceAccount / aws:SourceArn conditions" },
+        { "id": "cognito", "text": "End-user authentication requirements checked against Cognito before committing" }
+      ]
+    },
+    {
+      "kind": "links",
+      "links": [
+        { "label": "IAM policy evaluation logic", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html", "cloud": "aws" },
+        { "label": "Amazon Cognito user pools vs identity pools", "url": "https://docs.aws.amazon.com/cognito/latest/developerguide/what-is-amazon-cognito.html", "cloud": "aws" },
+        { "label": "Managed identities for Azure resources", "url": "https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview", "cloud": "azure" }
+      ]
+    }
+  ],
+  "related": ["identity-workload-credentials", "identity-policies-in-practice", "appdev-credentials-in-code"]
+}

@@ -1,0 +1,133 @@
+{
+  "id": "messaging-streams",
+  "domainId": "messaging",
+  "title": "Event Hubs to Kinesis",
+  "subtitle": "Shards, checkpoints, and choosing Kinesis over MSK",
+  "difficulty": "advanced",
+  "readingMinutes": 10,
+  "tags": ["event hubs", "kinesis", "kafka", "msk", "shards", "firehose"],
+  "order": 3,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Event Hubs is a partitioned, replayable log with consumer groups. So is Kinesis Data Streams. The concepts line up almost one for one, and if you wrote against the Event Hubs SDK the port is mechanical.",
+        "The first decision is not how to port, though — it is whether to port to Kinesis at all."
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "Kinesis or MSK?",
+      "steps": [
+        {
+          "title": "Were you using the Event Hubs Kafka endpoint?",
+          "detail": "If your producers and consumers speak the Kafka protocol, Amazon MSK keeps them unchanged. That is usually worth more than any operational simplicity Kinesis offers. MSK Serverless removes the broker sizing decision."
+        },
+        {
+          "title": "Were you using the native Event Hubs SDK?",
+          "detail": "Then you are rewriting the client either way. Kinesis is the lower-operations choice, integrates natively with Lambda, and has no brokers to think about."
+        },
+        {
+          "title": "Do you need the wider Kafka ecosystem?",
+          "detail": "Kafka Connect, Kafka Streams, ksqlDB, Schema Registry — MSK. Kinesis has none of these and the gap is real."
+        },
+        {
+          "title": "Is the destination just S3 or Redshift?",
+          "detail": "Then you may not need a stream at all. Kinesis Data Firehose buffers and delivers directly, with no consumer code to write."
+        }
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Concept mapping to Kinesis",
+      "azureTitle": "Event Hubs",
+      "awsTitle": "Kinesis Data Streams",
+      "azure": [
+        "Partition",
+        "Partition key",
+        "Consumer group",
+        "Checkpoint store (usually a blob container you provision)",
+        "Throughput units / processing units",
+        "Capture to blob storage",
+        "Retention up to 7 days (longer on premium tiers)"
+      ],
+      "aws": [
+        "Shard",
+        "Partition key (hashed to a shard)",
+        "Application name / enhanced fan-out consumer",
+        "Checkpointing handled for you by the Lambda event source or the KCL's DynamoDB table",
+        "Shards (provisioned) or on-demand capacity",
+        "Kinesis Data Firehose to S3",
+        "Retention configurable up to 365 days"
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Shard limits are per shard, and hot keys hurt",
+      "body": [
+        "Each shard has a fixed write and read ceiling. Exceed the write limit on one shard and you get `ProvisionedThroughputExceededException` — while the stream as a whole looks comfortable.",
+        "The cause is almost always a low-cardinality partition key. Using `tenantId` when one tenant sends 80% of the traffic concentrates that traffic on one shard. The same trap exists on Event Hubs; it is just more visible here because the limits are explicit.",
+        "On-demand capacity mode removes the sizing decision and adapts to throughput automatically. Start there unless you have measured reason not to."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Producing and consuming",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Event Hubs producer",
+          "code": "import { EventHubProducerClient } from '@azure/event-hubs';\nimport { DefaultAzureCredential } from '@azure/identity';\n\nconst producer = new EventHubProducerClient(\n  namespace,\n  'telemetry',\n  new DefaultAzureCredential(),\n);\n\nconst batch = await producer.createBatch({ partitionKey: deviceId });\nbatch.tryAdd({ body: { deviceId, temperature: 21.4 } });\nawait producer.sendBatch(batch);"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Kinesis producer",
+          "code": "import { KinesisClient, PutRecordsCommand } from '@aws-sdk/client-kinesis';\n\nconst kinesis = new KinesisClient({});\n\nconst result = await kinesis.send(\n  new PutRecordsCommand({\n    StreamName: 'telemetry',\n    Records: readings.map((r) => ({\n      // High-cardinality key — spreads across shards.\n      PartitionKey: r.deviceId,\n      Data: Buffer.from(JSON.stringify(r)),\n    })),\n  }),\n);\n\n// Like EventBridge PutEvents: partial failures do not throw.\nif (result.FailedRecordCount) {\n  const failed = result.Records!\n    .map((record, i) => ({ record, original: readings[i] }))\n    .filter(({ record }) => record.ErrorCode);\n  // Retry `failed` with backoff — these are usually throttles.\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Consuming with Lambda — no checkpoint code",
+          "code": "import type { KinesisStreamEvent, KinesisStreamBatchResponse } from 'aws-lambda';\n\nexport const handler = async (\n  event: KinesisStreamEvent,\n): Promise<KinesisStreamBatchResponse> => {\n  for (const record of event.Records) {\n    const payload = JSON.parse(\n      Buffer.from(record.kinesis.data, 'base64').toString('utf8'),\n    );\n\n    try {\n      await process(payload);\n    } catch (error) {\n      // Records in a shard are ordered. Reporting this sequence number\n      // retries from here rather than reprocessing the whole batch.\n      return {\n        batchItemFailures: [\n          { itemIdentifier: record.kinesis.sequenceNumber },\n        ],\n      };\n    }\n  }\n\n  return { batchItemFailures: [] };\n};"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "A failing record blocks its shard",
+      "body": [
+        "Kinesis guarantees order within a shard, so a record that keeps failing stops everything behind it. Left alone, one poison record halts a partition indefinitely.",
+        "Set `MaximumRetryAttempts` and `BisectBatchOnFunctionError` on the event source mapping, and configure an `OnFailure` destination so the bad records land somewhere you can inspect. Without those, the first malformed payload becomes an outage.",
+        "Monitor `IteratorAge` — it is the single best health metric for a stream consumer. Rising iterator age means you are falling behind."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Firehose is often the answer",
+      "body": [
+        "A large share of Event Hubs deployments exist only to land telemetry in storage for later analysis — the Capture feature does the work and nobody writes a consumer.",
+        "Kinesis Data Firehose is that, as a product. It buffers by size or time, optionally transforms with a Lambda, converts to Parquet, partitions by date, and delivers to S3, Redshift or OpenSearch. No shards to size, no consumer to run, no checkpointing.",
+        "If your stream has no real-time consumer, go straight to Firehose and skip Data Streams entirely."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        { "id": "choice", "text": "Kinesis vs MSK decided on protocol compatibility, not on preference" },
+        { "id": "firehose", "text": "Checked whether Firehose alone covers the use case" },
+        { "id": "key", "text": "Partition key has high cardinality and even distribution" },
+        { "id": "capacity", "text": "On-demand capacity chosen unless provisioned sizing is justified" },
+        { "id": "partial", "text": "Producers check FailedRecordCount and retry with backoff" },
+        { "id": "poison", "text": "Bisect-on-error, retry limits and an on-failure destination configured" },
+        { "id": "iterator", "text": "CloudWatch alarm on IteratorAge" },
+        { "id": "retention", "text": "Retention set long enough to replay after an incident" }
+      ]
+    }
+  ],
+  "related": ["messaging-queues-and-topics", "messaging-events", "compute-functions-to-lambda"]
+}

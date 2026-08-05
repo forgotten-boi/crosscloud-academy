@@ -1,0 +1,149 @@
+{
+  "id": "storage-blob-to-s3",
+  "domainId": "storage",
+  "title": "Blob Storage to S3",
+  "subtitle": "The migration you will do first, and the flat namespace that changes your code",
+  "difficulty": "beginner",
+  "readingMinutes": 12,
+  "tags": ["blob", "s3", "presigned", "sdk", "lifecycle", "cors"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Blob to S3 is usually the first workload to move, and it is genuinely straightforward. Both store immutable-ish objects behind an HTTP API, both do lifecycle tiering, both do signed URLs.",
+        "Three differences show up in code rather than in configuration, and they are worth knowing before you start rather than during code review."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "The three that matter",
+      "azureTitle": "Azure Blob Storage",
+      "awsTitle": "Amazon S3",
+      "azure": [
+        "Three levels: account → container → blob",
+        "Container names are unique within your account",
+        "Block, append and page blob types",
+        "Hierarchical namespace available (ADLS Gen2)",
+        "SAS tokens can cover a container or an account"
+      ],
+      "aws": [
+        "Two levels: bucket → key. That is all",
+        "Bucket names are globally unique across every AWS customer",
+        "One object type; append does not exist",
+        "Flat namespace only — 'folders' are prefixes in the key",
+        "Presigned URLs cover exactly one object and one operation"
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "There are no folders",
+      "body": [
+        "`uploads/2026/invoice.pdf` is not a file in two nested folders. It is one object whose key happens to contain slashes. The console renders it as a tree; the API does not have one.",
+        "Consequences: renaming a 'folder' means copying every object under the prefix and deleting the originals. Listing is a paginated scan over sorted keys, not a directory read. Deleting a 'folder' is a batch delete of everything with that prefix.",
+        "Code that assumed directory operations were cheap needs revisiting. Code that just reads and writes keys does not care."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The same four operations, both SDKs",
+      "note": "The v3 command pattern is the biggest visual difference. Everything else maps closely.",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Azure — @azure/storage-blob",
+          "code": "import { DefaultAzureCredential } from '@azure/identity';\nimport { BlobServiceClient } from '@azure/storage-blob';\n\nconst service = new BlobServiceClient(\n  'https://stpayments.blob.core.windows.net',\n  new DefaultAzureCredential(),\n);\nconst container = service.getContainerClient('uploads');\n\n// Upload\nawait container\n  .getBlockBlobClient('customers/42/avatar.png')\n  .uploadData(bytes, { blobHTTPHeaders: { blobContentType: 'image/png' } });\n\n// Download\nconst buffer = await container\n  .getBlockBlobClient('customers/42/avatar.png')\n  .downloadToBuffer();\n\n// List with a prefix\nfor await (const blob of container.listBlobsFlat({ prefix: 'customers/42/' })) {\n  console.log(blob.name, blob.properties.contentLength);\n}\n\n// Delete\nawait container.deleteBlob('customers/42/avatar.png');"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "AWS — @aws-sdk/client-s3",
+          "code": "import {\n  S3Client,\n  PutObjectCommand,\n  GetObjectCommand,\n  DeleteObjectCommand,\n  paginateListObjectsV2,\n} from '@aws-sdk/client-s3';\n\nconst s3 = new S3Client({});\nconst Bucket = 'my-app-uploads';\n\n// Upload\nawait s3.send(\n  new PutObjectCommand({\n    Bucket,\n    Key: 'customers/42/avatar.png',\n    Body: bytes,\n    ContentType: 'image/png',\n  }),\n);\n\n// Download — Body is a stream with helpers on it\nconst got = await s3.send(\n  new GetObjectCommand({ Bucket, Key: 'customers/42/avatar.png' }),\n);\nconst buffer = Buffer.from(await got.Body!.transformToByteArray());\n\n// List with a prefix — the paginator handles continuation tokens\nfor await (const page of paginateListObjectsV2(\n  { client: s3 },\n  { Bucket, Prefix: 'customers/42/' },\n)) {\n  for (const object of page.Contents ?? []) {\n    console.log(object.Key, object.Size);\n  }\n}\n\n// Delete\nawait s3.send(\n  new DeleteObjectCommand({ Bucket, Key: 'customers/42/avatar.png' }),\n);"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Large uploads — use the Upload helper",
+          "code": "import { Upload } from '@aws-sdk/lib-storage';\n\n// Handles multipart upload, concurrency and retries.\n// PutObjectCommand alone will not multipart, and has a size ceiling.\nconst upload = new Upload({\n  client: s3,\n  params: { Bucket, Key: 'exports/2026-report.csv', Body: readableStream },\n  queueSize: 4,\n  partSize: 8 * 1024 * 1024,\n});\n\nupload.on('httpUploadProgress', (p) => console.log(p.loaded, '/', p.total));\nawait upload.done();"
+        }
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Presigned URLs replace SAS tokens",
+      "body": [
+        "The pattern survives — your backend signs a URL, the browser uses it directly, the bytes never pass through your server. The scope narrows.",
+        "A presigned URL is for one object and one operation. There is no container-scoped equivalent of an account SAS or a service SAS over a whole container. If a client needs to write many objects, sign many URLs, or use a presigned POST policy which can constrain a key prefix, a content-length range and a content type in one signature.",
+        "The other change is lifetime. The URL cannot outlive the credentials that signed it, so a role session signing a URL caps it at the session duration — hours, not days. Long-lived share links need a different design, usually a redirect endpoint in your application that signs on demand."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Signing an upload URL",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Presigned PUT",
+          "code": "import { getSignedUrl } from '@aws-sdk/s3-request-presigner';\nimport { PutObjectCommand } from '@aws-sdk/client-s3';\n\nconst url = await getSignedUrl(\n  s3,\n  new PutObjectCommand({\n    Bucket,\n    Key: `customers/${customerId}/avatar.png`,\n    ContentType: 'image/png',\n  }),\n  { expiresIn: 900 },\n);\n\n// The browser must send the same Content-Type it was signed with,\n// or the request is rejected with a signature mismatch.\nawait fetch(url, {\n  method: 'PUT',\n  headers: { 'Content-Type': 'image/png' },\n  body: file,\n});"
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "CORS — required for browser uploads",
+          "code": "[\n  {\n    \"AllowedOrigins\": [\"https://app.example.com\"],\n    \"AllowedMethods\": [\"GET\", \"PUT\", \"POST\", \"HEAD\"],\n    \"AllowedHeaders\": [\"*\"],\n    \"ExposeHeaders\": [\"ETag\"],\n    \"MaxAgeSeconds\": 3000\n  }\n]"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "Do not make the bucket public",
+      "body": [
+        "Block Public Access is on by default at both account and bucket level, and the instinct when a browser gets 403 is to turn it off. Resist it.",
+        "For public content, the correct pattern is CloudFront with Origin Access Control: the bucket stays private, CloudFront is the only principal allowed to read it, and you get caching and TLS for free.",
+        "Public buckets are the origin of a long history of data exposure incidents. The default exists for good reason."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Feature translation",
+      "columns": ["Azure", "AWS", "Note"],
+      "rows": [
+        ["Soft delete", "Versioning (+ MFA delete)", "Versioning also protects against overwrite, not just delete"],
+        ["Blob versioning", "S3 Versioning", "Old versions are billed — pair with a lifecycle rule"],
+        ["Lifecycle management policy", "S3 Lifecycle configuration", "Same idea; transitions and expirations by prefix or tag"],
+        ["Immutable blob storage / legal hold", "S3 Object Lock", "Must be enabled at bucket creation — cannot be added later"],
+        ["Change feed", "S3 Event Notifications → EventBridge/SQS/Lambda", "Push rather than pull"],
+        ["Static website hosting", "S3 website endpoint, or CloudFront + OAC", "CloudFront is the right answer for anything public"],
+        ["Storage account firewall", "Bucket policy with aws:SourceVpce or aws:SourceIp", "Plus Block Public Access"],
+        ["AzCopy", "aws s3 sync / AWS DataSync", "DataSync for large one-off transfers"]
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Bucket setup checklist",
+      "items": [
+        { "id": "bpa", "text": "Block Public Access left enabled" },
+        { "id": "encryption", "text": "Default encryption configured (SSE-S3, or SSE-KMS where you need key control)" },
+        { "id": "versioning", "text": "Versioning enabled where data loss matters, with a lifecycle rule to expire old versions" },
+        { "id": "lifecycle", "text": "Lifecycle rules for tiering and for aborting incomplete multipart uploads" },
+        { "id": "cors", "text": "CORS configured if browsers talk to the bucket directly" },
+        { "id": "endpoint", "text": "Gateway VPC endpoint added so traffic from private subnets avoids the NAT gateway" },
+        { "id": "cloudfront", "text": "Public content served through CloudFront with Origin Access Control" }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "The lifecycle rule everyone forgets",
+      "body": [
+        "Incomplete multipart uploads are billed as stored data forever. A failed 5 GB upload leaves its parts behind indefinitely and nothing in the console makes them obvious.",
+        "Add an `AbortIncompleteMultipartUpload` rule with a 7-day threshold to every bucket. It costs nothing and it is a recurring line item in 'why is S3 more expensive than expected' investigations."
+      ]
+    }
+  ],
+  "related": ["storage-moving-the-data", "appdev-sdk-idioms", "foundations-arns-and-ids"]
+}

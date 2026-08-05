@@ -1,0 +1,122 @@
+{
+  "id": "foundations-first-week",
+  "domainId": "foundations",
+  "title": "Your first week on AWS",
+  "subtitle": "The smallest set of things to get right before you build anything",
+  "difficulty": "beginner",
+  "readingMinutes": 7,
+  "tags": ["getting started", "account", "cli", "sso", "region"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Most of what you know transfers. Compute is compute, a queue is a queue, and a load balancer still balances load. What does not transfer is the set of defaults you stopped noticing on Azure: that a resource group gives you a lifecycle, that a portal search finds anything anywhere, that outbound internet just works, and that one directory covers every kind of identity.",
+        "This page is the short list of things worth getting right in the first few days, because each one is annoying to change later."
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "Set up in this order",
+      "steps": [
+        {
+          "title": "Do not use the root user",
+          "detail": "The email address the account was created with is the root user. Put MFA on it, write the credentials down somewhere safe, and then never sign in with it again. It is a break-glass identity, not an admin account."
+        },
+        {
+          "title": "Set up IAM Identity Center, not IAM users",
+          "detail": "Identity Center gives humans short-lived credentials through a sign-in portal, and can federate from Entra ID if that is where your people already live. An IAM user with a long-lived access key is the AWS equivalent of a service principal secret in source control — technically supported, and the leading cause of credential leaks."
+        },
+        {
+          "title": "Install AWS CLI v2 and log in with SSO",
+          "detail": "`aws configure sso` writes a named profile to ~/.aws/config. Afterwards `aws sso login --profile dev` gets you a session, and every SDK on the machine picks it up automatically. This is the closest analogue to `az login`."
+        },
+        {
+          "title": "Decide your region and put it in the profile",
+          "detail": "Unlike Azure, region is not something you occasionally specify — it is part of nearly every API call. A missing region produces its own distinct error, separate from any credential problem."
+        },
+        {
+          "title": "Agree a tagging standard before the first resource",
+          "detail": "There are no resource groups. Tags are how you will attribute cost, find things, and target backups. Cost allocation tags are not retroactive, so activating them in week one is the difference between clean reporting and a year of unattributable spend."
+        },
+        {
+          "title": "Turn on CloudTrail and a budget alert",
+          "detail": "CloudTrail answers 'who did that' during your first incident. A budget alert answers 'why is this expensive' before it becomes a conversation with finance."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The login flow you will use every day",
+      "note": "Once this is configured, application code constructs SDK clients with no credentials at all and the provider chain resolves this session.",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "Azure (what you do now)",
+          "code": "az login\naz account set --subscription \"Dev Subscription\"\naz account show"
+        },
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "AWS (the equivalent)",
+          "code": "# One-time setup per profile\naws configure sso\n\n# Every day / when the session expires\naws sso login --profile dev\n\n# Confirm who you are and where you are\naws sts get-caller-identity --profile dev\naws configure get region --profile dev\n\n# Avoid passing --profile everywhere\nexport AWS_PROFILE=dev"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "The two errors you will hit in week one",
+      "body": [
+        "**'Unable to locate credentials'** — no profile is active. Set AWS_PROFILE or pass --profile. This is not a permissions problem.",
+        "**'You must specify a region'** — credentials resolved fine, but the client does not know which regional endpoint to call. Set it in the profile or via AWS_REGION.",
+        "Both are configuration, not access. Reading them as AccessDenied sends you down a long and pointless IAM debugging path."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Mental model swaps",
+      "azureTitle": "On Azure you think",
+      "awsTitle": "On AWS you think",
+      "azure": [
+        "Which resource group does this belong to?",
+        "Assign this identity a role at this scope.",
+        "The portal will find it wherever it is.",
+        "The VM has outbound internet.",
+        "Key Vault holds the secrets and the settings."
+      ],
+      "aws": [
+        "Which account, and what tags does it carry?",
+        "Write a policy naming the actions and the ARNs.",
+        "Which region was I in? Check the selector.",
+        "Which route table sends 0.0.0.0/0 where?",
+        "Secrets Manager for credentials, Parameter Store for config, KMS for keys."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Week one checklist",
+      "items": [
+        { "id": "root-mfa", "text": "MFA on the root user, credentials stored offline" },
+        { "id": "idc", "text": "IAM Identity Center enabled, at least one permission set assigned" },
+        { "id": "cli", "text": "AWS CLI v2 installed and an SSO profile working" },
+        { "id": "region", "text": "Default region set in the profile" },
+        { "id": "tags", "text": "Tagging standard agreed and cost allocation tags activated" },
+        { "id": "cloudtrail", "text": "CloudTrail trail writing to S3" },
+        { "id": "budget", "text": "AWS Budget with an email alert" },
+        { "id": "sandbox", "text": "A sandbox account developers can break things in" }
+      ]
+    },
+    {
+      "kind": "links",
+      "heading": "Where to read more",
+      "links": [
+        { "label": "AWS CLI v2 SSO configuration", "url": "https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html", "cloud": "aws" },
+        { "label": "IAM Identity Center", "url": "https://docs.aws.amazon.com/singlesignon/latest/userguide/what-is.html", "cloud": "aws" },
+        { "label": "AWS security best practices in IAM", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html", "cloud": "aws" }
+      ]
+    }
+  ],
+  "related": ["foundations-account-model", "appdev-credentials-in-code", "identity-model-shift"]
+}

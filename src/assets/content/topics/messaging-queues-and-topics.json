@@ -1,0 +1,138 @@
+{
+  "id": "messaging-queues-and-topics",
+  "domainId": "messaging",
+  "title": "Service Bus to SQS and SNS",
+  "subtitle": "Rebuilding topics and subscriptions out of two services",
+  "difficulty": "intermediate",
+  "readingMinutes": 11,
+  "tags": ["service bus", "sqs", "sns", "fan-out", "dlq", "fifo"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "A Service Bus queue becomes an SQS queue with very little fuss. A Service Bus topic with subscriptions does not become anything — you build the equivalent from SNS plus one SQS queue per consumer, and that shape is worth understanding before you draw the architecture."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Queue semantics",
+      "azureTitle": "Service Bus queue",
+      "awsTitle": "SQS queue",
+      "azure": [
+        "Peek-lock, then Complete or Abandon",
+        "Lock duration, renewable",
+        "MaxDeliveryCount then dead-letter",
+        "Built-in duplicate detection window",
+        "Sessions for ordered, related messages",
+        "Scheduled enqueue, any delay"
+      ],
+      "aws": [
+        "Receive, then DeleteMessage on success",
+        "Visibility timeout, extendable via ChangeMessageVisibility",
+        "maxReceiveCount in a redrive policy, then the DLQ",
+        "Deduplication only on FIFO queues, 5-minute window",
+        "FIFO message group id gives per-group ordering",
+        "DelaySeconds, capped at 15 minutes"
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Three gaps to plan around",
+      "body": [
+        "**Delays longer than 15 minutes.** SQS caps DelaySeconds at 900. For 'retry this in six hours', use EventBridge Scheduler or a Step Functions Wait state.",
+        "**Duplicate detection.** Standard SQS is at-least-once with no dedup. FIFO gives a five-minute deduplication window. Anything beyond that means idempotent consumers — which you want anyway.",
+        "**Transactions.** Service Bus can send and complete atomically. SQS cannot. Design for at-least-once delivery and make the side effects safe to repeat."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Fan-out: the pattern that must be rebuilt",
+      "body": [
+        "One Service Bus topic with three subscriptions is one resource. The AWS equivalent is one SNS topic, three SQS queues, three subscriptions from the topic to the queues, and three queue policies allowing SNS to write.",
+        "The queues are not optional. SNS delivers to a subscriber and retries for a while, but it is not a durable per-subscriber buffer. If a consumer is down for an hour, an SNS-direct subscription loses messages; an SNS→SQS subscription does not. Every production fan-out puts a queue in the middle.",
+        "The alternative worth considering is EventBridge, which routes on the content of the event body rather than on message attributes. If your Service Bus subscription filters were SQL expressions over the payload, EventBridge is the closer match."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Fan-out, wired up",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "The resources",
+          "code": "TOPIC=$(aws sns create-topic --name order-events --query TopicArn --output text)\nQUEUE=$(aws sqs create-queue --queue-name invoicing --query QueueUrl --output text)\nQUEUE_ARN=$(aws sqs get-queue-attributes --queue-url $QUEUE \\\n  --attribute-names QueueArn --query Attributes.QueueArn --output text)\n\n# Subscribe, and enable raw delivery so consumers receive the message\n# body rather than an SNS envelope wrapped around it.\naws sns subscribe --topic-arn $TOPIC --protocol sqs \\\n  --notification-endpoint $QUEUE_ARN \\\n  --attributes RawMessageDelivery=true\n\n# The queue must explicitly allow the topic to write to it.\n# Forgetting this is the most common reason a fan-out is silently empty."
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Queue policy allowing the topic",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": { \"Service\": \"sns.amazonaws.com\" },\n      \"Action\": \"sqs:SendMessage\",\n      \"Resource\": \"arn:aws:sqs:eu-west-1:123456789012:invoicing\",\n      \"Condition\": {\n        \"ArnEquals\": {\n          \"aws:SourceArn\": \"arn:aws:sns:eu-west-1:123456789012:order-events\"\n        }\n      }\n    }\n  ]\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "SNS filter policy — the subscription filter equivalent",
+          "code": "{\n  \"eventType\": [\"OrderPlaced\", \"OrderCancelled\"],\n  \"total\": [{ \"numeric\": [\">=\", 100] }],\n  \"region\": [{ \"anything-but\": [\"test\"] }]\n}"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "SNS filters match attributes, not the body",
+      "body": [
+        "By default, a filter policy is evaluated against the message *attributes* — a separate metadata map — not against the JSON you published.",
+        "So a filter on `eventType` only works if you sent `MessageAttributes: { eventType: { DataType: 'String', StringValue: 'OrderPlaced' } }`. Publishing `{\"eventType\":\"OrderPlaced\"}` as the body and expecting the filter to see it produces a subscription that receives nothing, with no error anywhere.",
+        "You can set `FilterPolicyScope` to `MessageBody` to match the payload instead — or use EventBridge, where body matching is the default behaviour."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Publishing and consuming",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Azure Service Bus",
+          "code": "import { ServiceBusClient } from '@azure/service-bus';\nimport { DefaultAzureCredential } from '@azure/identity';\n\nconst client = new ServiceBusClient(namespace, new DefaultAzureCredential());\nconst sender = client.createSender('order-events');\n\nawait sender.sendMessages({\n  body: { orderId: '1001', total: 149.99 },\n  applicationProperties: { eventType: 'OrderPlaced' },\n});\n\nconst receiver = client.createReceiver('order-events', 'invoicing');\nreceiver.subscribe({\n  processMessage: async (message) => {\n    await handle(message.body);\n    await receiver.completeMessage(message);\n  },\n  processError: async (error) => console.error(error),\n});"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "AWS SNS + SQS",
+          "code": "import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';\n\nconst sns = new SNSClient({});\n\nawait sns.send(\n  new PublishCommand({\n    TopicArn: process.env.ORDER_EVENTS_TOPIC,\n    Message: JSON.stringify({ orderId: '1001', total: 149.99 }),\n    // Attributes, because that is what filter policies see.\n    MessageAttributes: {\n      eventType: { DataType: 'String', StringValue: 'OrderPlaced' },\n      total: { DataType: 'Number', StringValue: '149.99' },\n    },\n  }),\n);\n\n// Consuming is usually a Lambda with an SQS event source mapping —\n// no polling loop to write. See the Functions-to-Lambda topic for\n// batch handling and partial failure reporting."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Queue settings that need a deliberate value",
+      "columns": ["Setting", "Why it matters", "Reasonable starting point"],
+      "rows": [
+        ["VisibilityTimeout", "Too short and a slow consumer gets duplicates", "At least 6× the p99 processing time"],
+        ["ReceiveMessageWaitTimeSeconds", "0 means short polling: more empty receives, more cost, more latency", "20 (long polling)"],
+        ["RedrivePolicy / maxReceiveCount", "Without a DLQ, a poison message retries forever", "5, with a DLQ"],
+        ["MessageRetentionPeriod", "How long you have to fix a broken consumer", "Up to 14 days for anything important"],
+        ["KmsMasterKeyId", "Encryption at rest", "Set it if the payload is sensitive"]
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Migration checklist",
+      "items": [
+        { "id": "dlq", "text": "Every queue has a dead-letter queue and a redrive policy" },
+        { "id": "alarm", "text": "A CloudWatch alarm on DLQ depth — an empty DLQ nobody watches is not a safety net" },
+        { "id": "idempotent", "text": "Consumers are idempotent; at-least-once is the contract" },
+        { "id": "queues", "text": "Fan-out uses SNS → SQS per consumer, never SNS direct to a service" },
+        { "id": "filters", "text": "Filter policies match the right thing — attributes, or body scope set explicitly" },
+        { "id": "policy", "text": "Queue policies allow the topic, scoped by aws:SourceArn" },
+        { "id": "delay", "text": "Any delay over 15 minutes moved to EventBridge Scheduler or Step Functions" },
+        { "id": "visibility", "text": "Visibility timeout set from measured processing time, not left at 30 seconds" }
+      ]
+    }
+  ],
+  "related": ["messaging-events", "compute-functions-to-lambda", "messaging-streams"]
+}

@@ -1,0 +1,14 @@
+{
+  "version": "1.0.0",
+  "generatedAt": "2026-08-05T16:53:48.193Z",
+  "title": "Azure → AWS",
+  "subtitle": "A transition guide for developers",
+  "counts": {
+    "domains": 12,
+    "mappings": 99,
+    "topics": 29,
+    "cliCommands": 72,
+    "glossaryTerms": 88,
+    "playbooks": 4
+  }
+}

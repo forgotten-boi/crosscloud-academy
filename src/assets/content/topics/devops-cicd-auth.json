@@ -1,0 +1,118 @@
+{
+  "id": "devops-cicd-auth",
+  "domainId": "devops",
+  "title": "Deploying from CI without storing keys",
+  "subtitle": "OIDC federation from GitHub Actions or Azure Pipelines into an IAM role",
+  "difficulty": "intermediate",
+  "readingMinutes": 9,
+  "tags": ["oidc", "github actions", "azure pipelines", "federation", "ci cd", "trust policy"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "You probably do not need to migrate your pipelines",
+      "body": [
+        "The reflex is to move Azure Pipelines to CodePipeline because it is the AWS-branded option. In most cases this is wasted effort at exactly the moment you can least afford it.",
+        "Your build already works. Keep GitHub Actions or Azure Pipelines, change the credentials and the deploy step, and revisit the runner later — if ever. CodePipeline's strength is orchestrating AWS-native deploy actions, not building software.",
+        "The one thing worth changing immediately is how CI authenticates to AWS."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "OIDC federation, in one paragraph",
+      "body": [
+        "Your CI system can already prove its own identity with a signed OIDC token — the same mechanism as Azure workload identity federation. You register that issuer once in IAM, create a role whose trust policy accepts tokens from it under specific conditions, and the pipeline exchanges its token for temporary AWS credentials at run time.",
+        "No access key is stored anywhere. Nothing to rotate, nothing to leak, and the credentials expire when the job ends. If you already use workload identity federation on Azure, this is the same idea with different nouns."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "GitHub Actions",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "The trust policy — the part to get exactly right",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Federated\": \"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\"\n      },\n      \"Action\": \"sts:AssumeRoleWithWebIdentity\",\n      \"Condition\": {\n        \"StringEquals\": {\n          \"token.actions.githubusercontent.com:aud\": \"sts.amazonaws.com\"\n        },\n        \"StringLike\": {\n          \"token.actions.githubusercontent.com:sub\":\n            \"repo:my-org/payments-api:ref:refs/heads/main\"\n        }\n      }\n    }\n  ]\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "yaml",
+          "label": "The workflow",
+          "code": "name: deploy\n\non:\n  push:\n    branches: [main]\n\npermissions:\n  id-token: write   # required to request the OIDC token\n  contents: read\n\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n\n      - uses: aws-actions/configure-aws-credentials@v4\n        with:\n          role-to-assume: arn:aws:iam::123456789012:role/github-deploy\n          aws-region: eu-west-1\n          # No aws-access-key-id. No aws-secret-access-key. None stored.\n\n      - run: aws sts get-caller-identity   # confirms which role you got\n\n      - run: |\n          aws ecr get-login-password --region eu-west-1 \\\n            | docker login --username AWS --password-stdin \\\n              123456789012.dkr.ecr.eu-west-1.amazonaws.com\n          docker build -t $ECR_REPO:$GITHUB_SHA .\n          docker push $ECR_REPO:$GITHUB_SHA\n        env:\n          ECR_REPO: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/payments\n\n      - run: |\n          aws ecs update-service \\\n            --cluster prod --service payments \\\n            --force-new-deployment"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The subject condition is a security boundary",
+      "body": [
+        "A trust policy with `\"token.actions.githubusercontent.com:sub\": \"repo:my-org/*\"` lets **any repository in the organisation** assume the role. Anyone who can open a pull request that runs a workflow can deploy to your production account.",
+        "Pin the repository and the ref: `repo:my-org/payments-api:ref:refs/heads/main`. For environment-gated deploys, pin the environment instead: `repo:my-org/payments-api:environment:production`.",
+        "Also check the `aud` claim equals `sts.amazonaws.com`. Omitting it is a documented misconfiguration. This one document is worth a careful review."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Azure Pipelines, if you are staying there",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "yaml",
+          "label": "Azure DevOps deploying to AWS",
+          "code": "# The AWS Toolkit for Azure DevOps supports an AWS service connection\n# backed by an assumed role. Same principle: no long-lived key in a\n# variable group.\n\ntrigger:\n  branches: { include: [main] }\n\npool:\n  vmImage: ubuntu-latest\n\nsteps:\n  - task: AWSShellScript@1\n    inputs:\n      awsCredentials: 'aws-prod-deploy'   # the service connection\n      regionName: 'eu-west-1'\n      scriptType: 'inline'\n      inlineScript: |\n        aws sts get-caller-identity\n        aws ecs update-service --cluster prod \\\n          --service payments --force-new-deployment"
+        },
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Registering the OIDC provider (one-off)",
+          "code": "aws iam create-open-id-connect-provider \\\n  --url https://token.actions.githubusercontent.com \\\n  --client-id-list sts.amazonaws.com\n\n# Confirm it exists before wondering why AssumeRoleWithWebIdentity fails\naws iam list-open-id-connect-providers"
+        }
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "What changes in the pipeline",
+      "azureTitle": "Deploying to Azure",
+      "awsTitle": "Deploying to AWS",
+      "azure": [
+        "azure/login with a federated service connection",
+        "az webapp deploy / az containerapp update",
+        "az acr build",
+        "Bicep deployment task",
+        "Service connection scoped to a resource group"
+      ],
+      "aws": [
+        "configure-aws-credentials with role-to-assume",
+        "aws ecs update-service, or CodeDeploy for blue/green",
+        "docker build + push to ECR after get-login-password",
+        "cdk deploy or aws cloudformation deploy",
+        "IAM role scoped by trust policy conditions and its own permissions"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Separate the roles",
+      "body": [
+        "One deploy role with `AdministratorAccess` is the path of least resistance and it makes your CI system the most privileged principal in the account — reachable by anyone who can merge.",
+        "Use a role per environment with the permissions that environment's deploy actually needs. Give the production role a trust condition pinned to the main branch or a protected environment, so a feature branch cannot reach it at all. If you use CDK, note that `cdk deploy` needs permission to assume the bootstrap roles rather than broad service permissions directly — that indirection is deliberate and worth preserving."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        { "id": "oidc", "text": "OIDC provider registered; no static access keys in CI secrets" },
+        { "id": "sub", "text": "Trust policy pins the specific repository and branch or environment" },
+        { "id": "aud", "text": "The aud condition is present and equals sts.amazonaws.com" },
+        { "id": "perms", "text": "Deploy role has scoped permissions, not AdministratorAccess" },
+        { "id": "envs", "text": "Separate roles per environment, with production gated" },
+        { "id": "keep", "text": "Existing pipeline kept rather than rewritten during the migration" },
+        { "id": "audit", "text": "Old access keys from any earlier prototype found and deleted" }
+      ]
+    }
+  ],
+  "related": ["devops-iac", "identity-model-shift", "identity-policies-in-practice"]
+}

@@ -1,0 +1,82 @@
+{
+  "id": "foundations-arns-and-ids",
+  "domainId": "foundations",
+  "title": "Reading and writing ARNs",
+  "subtitle": "The identifier that every IAM policy is built on",
+  "difficulty": "beginner",
+  "readingMinutes": 6,
+  "tags": ["arn", "policy", "wildcards", "identifiers"],
+  "order": 4,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "An Azure resource ID is a path: subscription, resource group, provider, type, name. An ARN is the same idea with a different layout, and you will read and write far more of them than you ever did resource IDs — because IAM policies are made of them.",
+        "Learning to parse one at a glance is a genuine productivity difference in the first month."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The anatomy",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "text",
+          "label": "ARN structure",
+          "code": "arn:partition:service:region:account-id:resource-type/resource-id\n\narn:aws:s3:::my-app-uploads/customers/42/avatar.png\n     |   |  | |  |\n     |   |  | |  '-- account-id: empty for S3, the name is globally unique\n     |   |  | '---- region: empty for S3 and IAM, they are global\n     |   |  '------ service\n     |   '--------- partition: aws, aws-cn, aws-us-gov\n     '------------- always 'arn'\n\narn:aws:lambda:eu-west-1:123456789012:function:process-orders\narn:aws:iam::123456789012:role/payments-task-role\narn:aws:dynamodb:eu-west-1:123456789012:table/Orders\narn:aws:sqs:eu-west-1:123456789012:order-events"
+        },
+        {
+          "cloud": "azure",
+          "language": "text",
+          "label": "The Azure resource ID you are used to",
+          "code": "/subscriptions/00000000-0000-0000-0000-000000000000\n  /resourceGroups/rg-payments-prod\n  /providers/Microsoft.Storage/storageAccounts/stpaymentsprod"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Things to notice",
+      "columns": ["Observation", "Why it matters"],
+      "rows": [
+        ["ARNs embed region and account", "The same logical resource has a different ARN per environment — never hardcode one across stages"],
+        ["Some fields are empty", "S3 and IAM omit region and/or account; a policy with placeholders there is malformed"],
+        ["Wildcards are supported", "arn:aws:s3:::my-bucket/uploads/* is how least privilege gets expressed in practice"],
+        ["The separator varies", "Some services use `type/id`, some use `type:id`, some are just the name (SQS). Copy from the console rather than guessing"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The single most common S3 permission bug",
+      "body": [
+        "A bucket and the objects in it are two different resources.",
+        "`arn:aws:s3:::my-bucket` — the bucket. This is what `s3:ListBucket` needs.",
+        "`arn:aws:s3:::my-bucket/*` — the objects. This is what `s3:GetObject` and `s3:PutObject` need.",
+        "A policy with only the first gives 'Access Denied' on every download. A policy with only the second gives 'Access Denied' on every listing. Almost every S3 policy needs two statements."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "A correct, minimal S3 policy",
+      "note": "Two statements, two resource shapes. This is the pattern to memorise.",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Read and write one prefix",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"ListOnlyThatPrefix\",\n      \"Effect\": \"Allow\",\n      \"Action\": \"s3:ListBucket\",\n      \"Resource\": \"arn:aws:s3:::my-app-uploads\",\n      \"Condition\": {\n        \"StringLike\": { \"s3:prefix\": \"customers/*\" }\n      }\n    },\n    {\n      \"Sid\": \"ReadWriteObjects\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\"s3:GetObject\", \"s3:PutObject\", \"s3:DeleteObject\"],\n      \"Resource\": \"arn:aws:s3:::my-app-uploads/customers/*\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Build ARNs, do not paste them",
+      "body": [
+        "In CloudFormation use `!GetAtt MyTable.Arn` or `!Sub 'arn:${AWS::Partition}:s3:::${BucketName}/*'`. In CDK, pass the construct and let `grantRead()` write the policy. In application code, read the ARN from an environment variable set by the deployment.",
+        "Hardcoded ARNs are the reason a stack works in dev and fails in prod with a message that says nothing about which account it was looking in."
+      ]
+    }
+  ],
+  "related": ["identity-policies-in-practice", "devops-iac"]
+}

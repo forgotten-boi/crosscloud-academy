@@ -1,0 +1,145 @@
+{
+  "id": "observability-metrics-logs-traces",
+  "domainId": "observability",
+  "title": "Replacing Application Insights",
+  "subtitle": "Assembling metrics, logs and traces when there is no single APM product",
+  "difficulty": "intermediate",
+  "readingMinutes": 13,
+  "tags": ["application insights", "cloudwatch", "x-ray", "opentelemetry", "emf", "cost"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Set expectations honestly",
+      "body": [
+        "Application Insights gives you request rates, dependency timings, exception aggregation, a live metrics stream and an end-to-end transaction view from adding one SDK package and a connection string.",
+        "AWS has no equivalent single product. You will assemble something comparable from CloudWatch Metrics, CloudWatch Logs, X-Ray and Application Signals, and it will take real configuration work.",
+        "This is the change developers complain about most, and the complaint is legitimate. Budget the instrumentation work rather than assuming parity — the schedule risk is in pretending this is a rename."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Where each capability now lives",
+      "columns": ["Application Insights feature", "AWS equivalent", "Effort"],
+      "rows": [
+        ["Request and dependency telemetry", "OpenTelemetry via ADOT → X-Ray + Application Signals", "Instrumentation setup required"],
+        ["Exception aggregation", "Structured logs + CloudWatch Logs Insights, or a metric filter", "You define the aggregation"],
+        ["Live Metrics Stream", "No equivalent", "Nearest is a CloudWatch dashboard on 1-minute metrics"],
+        ["Application Map", "X-Ray service map", "Comes with tracing"],
+        ["Custom events / metrics", "CloudWatch custom metrics, or Embedded Metric Format", "EMF is cheaper and easier"],
+        ["KQL over telemetry", "CloudWatch Logs Insights", "Less expressive; structure your logs to compensate"],
+        ["Availability tests", "CloudWatch Synthetics canaries", "Comparable"],
+        ["Smart detection", "CloudWatch anomaly detection on metrics", "Per-metric, not automatic"]
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "The one habit that matters most",
+      "body": [
+        "If you change nothing else, change this: **log structured JSON**.",
+        "CloudWatch Logs Insights can query JSON fields directly — `filter level = \"error\" and durationMs > 500` works if the log line is JSON, and does not if it is `2026-08-05 10:14:22 ERROR Order 1001 took 620ms`. With unstructured logs you are writing regular expressions against prose forever.",
+        "This single change recovers a large fraction of what Log Analytics gave you, for the cost of swapping your logging call. Do it before anything else on this page."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Structured logs, and metrics without an API call",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Structured logging",
+          "code": "// Anything that emits JSON works. Powertools for AWS Lambda adds\n// automatic correlation ids and context, and is worth using.\nimport { Logger } from '@aws-lambda-powertools/logger';\n\nconst logger = new Logger({ serviceName: 'payments' });\n\nlogger.info('order processed', {\n  orderId: '1001',\n  customerId: '42',\n  durationMs: 128,\n  outcome: 'success',\n});\n\n// Queryable in Logs Insights as real fields:\n//   fields @timestamp, orderId, durationMs\n//   | filter outcome = \"failure\"\n//   | stats avg(durationMs), count() by bin(5m)"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Embedded Metric Format — metrics via logs",
+          "code": "import { Metrics, MetricUnit } from '@aws-lambda-powertools/metrics';\n\n// EMF writes a specially-shaped log line that CloudWatch turns into a\n// metric. No PutMetricData call, no added latency, no throttling.\nconst metrics = new Metrics({\n  namespace: 'Payments',\n  serviceName: 'checkout',\n});\n\nmetrics.addMetric('OrdersProcessed', MetricUnit.Count, 1);\nmetrics.addMetric('OrderValue', MetricUnit.None, 149.99);\n\n// Dimensions are what you slice by. Keep them LOW cardinality.\nmetrics.addDimension('Environment', 'prod');\n\n// High-cardinality values go in metadata, which is searchable in logs\n// but does not create a new metric.\nmetrics.addMetadata('orderId', '1001');\n\nmetrics.publishStoredMetrics();"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "Two defaults that generate surprise bills",
+      "body": [
+        "**Log groups never expire by default.** Every log group you create retains data indefinitely and bills for storage forever. Set a retention policy on every one — 30 days for most, longer where compliance requires it. This is the most common avoidable CloudWatch cost.",
+        "**High-cardinality metric dimensions multiply.** A custom metric is billed per unique combination of namespace, name and dimension values. Putting `orderId` or `userId` in a dimension creates one metric per order. Teams have generated five-figure monthly bills this way from a single well-meaning line of code.",
+        "Dimensions are for things with a handful of values: environment, region, service, status class. Everything else belongs in the log body."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Tracing, and what it costs to get it",
+      "body": [
+        "Distributed tracing on AWS goes through X-Ray, and the modern way to feed it is OpenTelemetry through the AWS Distro for OpenTelemetry (ADOT). That is a genuine advantage over Application Insights' proprietary SDK — your instrumentation is portable — but it is more setup: a collector (a sidecar on ECS, a layer on Lambda, a DaemonSet on EKS) plus SDK auto-instrumentation in the application.",
+        "CloudWatch Application Signals builds on that to give service-level views and SLOs, which is the nearest thing to the Application Insights overview blade.",
+        "One behaviour to know about: X-Ray samples. The default rule records the first request each second plus a small percentage of the rest. That keeps cost sane and means the trace for a rare error may simply not exist. When you are hunting an intermittent fault, raise the sampling rate on a targeted rule first."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Queries you will want on day one",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "sql",
+          "label": "CloudWatch Logs Insights",
+          "code": "-- Slowest operations\nfields @timestamp, orderId, durationMs\n| filter ispresent(durationMs)\n| sort durationMs desc\n| limit 20\n\n-- Error rate over time\nfields @timestamp\n| filter level = \"ERROR\"\n| stats count() as errors by bin(5m)\n\n-- Group exceptions by type\nfields @timestamp, errorType, errorMessage\n| filter ispresent(errorType)\n| stats count() as occurrences by errorType\n| sort occurrences desc\n\n-- Follow one request across services\nfields @timestamp, @logStream, @message\n| filter correlationId = \"c9e8a1f2-4b6d-4e2a-9f11-7a3c5d8e0b21\"\n| sort @timestamp asc"
+        },
+        {
+          "cloud": "azure",
+          "language": "sql",
+          "label": "The KQL you are replacing",
+          "code": "requests\n| where timestamp > ago(1h)\n| summarize count(), avg(duration), percentile(duration, 95) by name\n| order by avg_duration desc\n\nexceptions\n| where timestamp > ago(24h)\n| summarize count() by type, outerMessage\n| order by count_ desc"
+        }
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "A pragmatic order to build this in",
+      "steps": [
+        {
+          "title": "Structured JSON logs everywhere",
+          "detail": "Cheapest change, largest return. Include a correlation id on every line."
+        },
+        {
+          "title": "Retention policies on every log group",
+          "detail": "Do this at the same time. It is two minutes of work and it prevents an unbounded cost."
+        },
+        {
+          "title": "Alarms on the metrics the platform already emits",
+          "detail": "ALB 5xx count, ECS task count, Lambda errors and throttles, SQS DLQ depth, RDS connections. These are free and cover most real incidents."
+        },
+        {
+          "title": "EMF for your own business metrics",
+          "detail": "Orders processed, payment failures, queue lag. Low cardinality dimensions only."
+        },
+        {
+          "title": "Tracing, once the basics are stable",
+          "detail": "ADOT plus X-Ray. This is the largest piece of work and the one to schedule deliberately."
+        },
+        {
+          "title": "Dashboards last",
+          "detail": "Build them from the alarms and metrics that proved useful, not from a blank canvas on day one."
+        }
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        { "id": "json", "text": "All application logs are structured JSON with a correlation id" },
+        { "id": "retention", "text": "Every log group has an explicit retention policy" },
+        { "id": "dims", "text": "No high-cardinality values in metric dimensions" },
+        { "id": "alarms", "text": "Alarms on platform metrics, with missing-data treatment set deliberately" },
+        { "id": "dlq", "text": "Alarm on dead-letter queue depth for every queue" },
+        { "id": "trace", "text": "Tracing strategy decided, with sampling understood" },
+        { "id": "runbook", "text": "A written path from 'alarm fired' to 'the relevant logs', not tribal knowledge" }
+      ]
+    }
+  ],
+  "related": ["compute-functions-to-lambda", "operations-cost-model", "compute-app-service-landing"]
+}

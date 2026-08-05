@@ -1,0 +1,1677 @@
+[
+  {
+    "id": "map-subscription-account",
+    "domainId": "foundations",
+    "azure": { "name": "Subscription", "blurb": "Billing and quota boundary that holds resource groups." },
+    "aws": { "name": "AWS Account", "blurb": "Billing, quota and — crucially — hard security boundary." },
+    "equivalence": "close",
+    "summary": "Same billing role, much stronger isolation. AWS accounts are cheap and teams use many of them where you would have used one subscription with several resource groups.",
+    "keyDifferences": [
+      "An AWS account is the strongest isolation boundary there is; cross-account access requires an explicit role trust, not just an RBAC assignment.",
+      "Service quotas are per account per region, so splitting workloads across accounts also splits their limits.",
+      "AWS Organizations groups accounts into OUs, which is where Service Control Policies apply."
+    ],
+    "gotchas": [
+      "Teams coming from Azure tend to build one giant account and reproduce resource groups with tags. This works until you need a blast-radius boundary, and by then it is expensive to unpick.",
+      "The account root user is not an admin you log in as — secure it with MFA and never use it for day-to-day work."
+    ],
+    "tags": ["account", "subscription", "organization", "billing"],
+    "topicId": "foundations-account-model"
+  },
+  {
+    "id": "map-resource-group",
+    "domainId": "foundations",
+    "azure": { "name": "Resource Group", "blurb": "Lifecycle container; delete the group, delete the resources." },
+    "aws": { "name": "Tags + CloudFormation stacks", "blurb": "Grouping is a convention (tags) or a deployment artefact (stack)." },
+    "equivalence": "partial",
+    "summary": "There is no direct equivalent, and this is the first structural surprise. Grouping is reconstructed from tags for querying and from CloudFormation stacks for lifecycle.",
+    "keyDifferences": [
+      "Nothing in AWS gives you 'delete everything in this group' except deleting a CloudFormation stack.",
+      "AWS Resource Groups exist but are saved tag queries, not containers — a resource can belong to many of them.",
+      "Region is a property of each resource, not of a group."
+    ],
+    "gotchas": [
+      "Untagged resources become invisible to cost attribution and cleanup. Enforce tags with SCPs or AWS Config from day one, not later.",
+      "Resources created outside CloudFormation ('ClickOps') have no group lifecycle at all and are the usual source of orphaned spend."
+    ],
+    "tags": ["resource group", "tags", "cloudformation", "lifecycle"],
+    "topicId": "foundations-account-model"
+  },
+  {
+    "id": "map-management-group",
+    "domainId": "foundations",
+    "azure": { "name": "Management Group", "blurb": "Hierarchy above subscriptions for policy inheritance." },
+    "aws": { "name": "Organizations OU", "blurb": "Hierarchy above accounts for SCP inheritance." },
+    "equivalence": "direct",
+    "summary": "A genuinely close match: both are tree nodes whose main purpose is inheriting guardrails downward.",
+    "keyDifferences": [
+      "SCPs only ever remove permissions — they never grant. An SCP allowing an action does nothing unless an IAM policy also allows it.",
+      "The management account sits outside SCP enforcement, so do not run workloads in it."
+    ],
+    "gotchas": [
+      "Attaching a restrictive SCP to the root OU can lock out every account at once, including your own access to fix it."
+    ],
+    "tags": ["management group", "organizations", "ou", "scp"]
+  },
+  {
+    "id": "map-arm-id-arn",
+    "domainId": "foundations",
+    "azure": { "name": "Resource ID", "blurb": "/subscriptions/…/resourceGroups/…/providers/…" },
+    "aws": { "name": "ARN", "blurb": "arn:aws:service:region:account-id:resource" },
+    "equivalence": "close",
+    "summary": "Both are the canonical identifier a policy engine matches on. ARNs are shorter, support wildcards, and appear constantly in IAM policies.",
+    "keyDifferences": [
+      "ARNs embed the region and account, so the same logical resource has a different ARN in every environment.",
+      "Some ARNs omit region or account (S3 buckets, IAM entities) — a frequent source of malformed policies.",
+      "Wildcards in ARNs are how least privilege is expressed, e.g. arn:aws:s3:::my-bucket/uploads/*."
+    ],
+    "gotchas": [
+      "arn:aws:s3:::bucket and arn:aws:s3:::bucket/* are different resources: the first is the bucket for ListBucket, the second is the objects for GetObject. Getting only one is the single most common S3 permission bug."
+    ],
+    "tags": ["arn", "resource id", "identifier", "policy"],
+    "topicId": "foundations-arns-and-ids"
+  },
+  {
+    "id": "map-region-az",
+    "domainId": "foundations",
+    "azure": { "name": "Region + Availability Zone", "blurb": "Zones are optional; many services are regional by default." },
+    "aws": { "name": "Region + Availability Zone", "blurb": "Zones are structural; subnets belong to exactly one." },
+    "equivalence": "close",
+    "summary": "The same words mean more on AWS. You cannot design a VPC without deciding how many AZs you span, because a subnet lives in one AZ and nowhere else.",
+    "keyDifferences": [
+      "AZ names (us-east-1a) are shuffled per account; the same letter is a different physical zone for your colleague. Use AZ IDs when it matters.",
+      "Cross-AZ data transfer is billed, which shapes how chatty services should be placed.",
+      "Most AWS APIs are regional endpoints — the region is part of nearly every SDK client construction."
+    ],
+    "gotchas": [
+      "Deploying into a single AZ to save cost silently removes your resilience story; an ALB with one subnet will not even accept the configuration.",
+      "Global-feeling services (IAM, Route 53, CloudFront) still have a home region, usually us-east-1, and some APIs only work there."
+    ],
+    "tags": ["region", "availability zone", "az", "resilience"],
+    "topicId": "foundations-regions-and-zones"
+  },
+  {
+    "id": "map-azure-policy",
+    "domainId": "foundations",
+    "azure": { "name": "Azure Policy", "blurb": "Deny, audit or modify resources at scale." },
+    "aws": { "name": "SCPs + AWS Config rules", "blurb": "SCPs deny at the API boundary; Config detects drift after the fact." },
+    "equivalence": "partial",
+    "summary": "Azure Policy's three modes are split across two services: preventive control is an SCP, detective control is a Config rule, and remediation is Config plus Systems Manager Automation.",
+    "keyDifferences": [
+      "SCPs cannot audit or mutate — they only deny an API call outright.",
+      "AWS Config is evaluative and asynchronous; a non-compliant resource exists first and is flagged afterwards.",
+      "Azure Policy's 'modify' effect has no direct counterpart; you write a remediation runbook."
+    ],
+    "gotchas": [
+      "SCPs apply to accounts in an organisation only. A standalone account has no SCP layer at all."
+    ],
+    "tags": ["policy", "governance", "scp", "config", "compliance"]
+  },
+  {
+    "id": "map-portal-console",
+    "domainId": "foundations",
+    "azure": { "name": "Azure Portal", "blurb": "One pane, global resource search." },
+    "aws": { "name": "AWS Management Console", "blurb": "Per-service consoles with a region selector." },
+    "equivalence": "close",
+    "summary": "Functionally similar, mentally different: the console is region-scoped, so resources 'disappear' when the region picker is on the wrong entry.",
+    "keyDifferences": [
+      "There is no global resource list by default; AWS Resource Explorer has to be enabled to get close.",
+      "Each service console is essentially its own application, with its own conventions."
+    ],
+    "gotchas": [
+      "The most common new-user support ticket is 'my resource vanished' — it is the region selector, every time."
+    ],
+    "tags": ["portal", "console", "ui"]
+  },
+  {
+    "id": "map-cloudshell",
+    "domainId": "foundations",
+    "azure": { "name": "Azure Cloud Shell", "blurb": "Browser shell with az preauthenticated." },
+    "aws": { "name": "AWS CloudShell", "blurb": "Browser shell with the AWS CLI preauthenticated." },
+    "equivalence": "direct",
+    "summary": "Near-identical idea. Both inherit the signed-in identity, both give you a small persistent home directory.",
+    "keyDifferences": [
+      "CloudShell runs in the region you launched it from and is not available in every region.",
+      "Persistent storage is per region, so a file saved in one region's shell is not in another's."
+    ],
+    "gotchas": [],
+    "tags": ["cloudshell", "cli", "shell"]
+  },
+  {
+    "id": "map-entra-iam",
+    "domainId": "identity",
+    "azure": { "name": "Microsoft Entra ID", "blurb": "One directory for employees, apps and workload identities." },
+    "aws": { "name": "IAM + IAM Identity Center", "blurb": "IAM for permissions, Identity Center for workforce sign-in." },
+    "equivalence": "partial",
+    "summary": "The one-to-one intuition breaks here. AWS separates who you are (Identity Center, or an external IdP) from what you may do (IAM policies), and handles application end users in a third service entirely.",
+    "keyDifferences": [
+      "IAM has no concept of a tenant-wide user directory for your customers — that is Cognito.",
+      "IAM Identity Center federates from Entra ID, Okta or its own store and hands out short-lived role sessions.",
+      "IAM users with long-lived access keys still exist but are actively discouraged; roles are the norm."
+    ],
+    "gotchas": [
+      "Teams reflexively create IAM users because they map to 'service principal with a secret'. Use roles and federation instead — static keys are the leading cause of AWS credential leaks."
+    ],
+    "tags": ["entra", "azure ad", "iam", "identity center", "sso"],
+    "topicId": "identity-model-shift"
+  },
+  {
+    "id": "map-managed-identity",
+    "domainId": "identity",
+    "azure": { "name": "Managed Identity", "blurb": "Credential-free identity attached to a resource." },
+    "aws": { "name": "IAM Role", "blurb": "Assumed automatically by EC2 instance profiles, ECS task roles, Lambda execution roles." },
+    "equivalence": "close",
+    "summary": "Same goal — no secrets in code — reached by the same mechanism: the runtime fetches short-lived credentials from a local metadata endpoint and the SDK does it for you.",
+    "keyDifferences": [
+      "Azure attaches an identity to a resource and then grants it RBAC roles elsewhere. AWS attaches a role, and the role carries its policies with it.",
+      "AWS roles also need a trust policy saying which service may assume them — an extra document with no Azure counterpart.",
+      "A user-assigned managed identity shared by several resources is closest to one IAM role assumed by several services."
+    ],
+    "gotchas": [
+      "Forgetting the trust policy produces a confusing AccessDenied on sts:AssumeRole rather than on the action you were attempting.",
+      "On EC2, IMDSv2 is token-based; old SDKs or hand-rolled curl calls that assume IMDSv1 will fail on hardened instances."
+    ],
+    "tags": ["managed identity", "iam role", "instance profile", "task role", "credentials"],
+    "topicId": "identity-workload-credentials"
+  },
+  {
+    "id": "map-rbac-policy",
+    "domainId": "identity",
+    "azure": { "name": "Azure RBAC role assignment", "blurb": "Assign a role to a principal at a scope." },
+    "aws": { "name": "IAM policy attachment", "blurb": "Attach a JSON policy document to a principal or resource." },
+    "equivalence": "close",
+    "summary": "Both answer 'who can do what where', but AWS folds the scope into the policy's Resource element instead of making it a separate assignment dimension.",
+    "keyDifferences": [
+      "AWS policies contain explicit Allow and Deny statements; an explicit Deny always wins, which Azure has no direct analogue for outside deny assignments.",
+      "AWS also has resource-based policies (on S3 buckets, SQS queues, KMS keys) attached to the resource rather than the principal — no Azure equivalent.",
+      "Permissions are evaluated as an intersection of SCP, identity policy, resource policy, permission boundary and session policy."
+    ],
+    "gotchas": [
+      "Cross-account access usually needs both sides: the resource policy must allow the principal and the principal's policy must allow the action. Setting only one is the classic 'it should work' bug."
+    ],
+    "tags": ["rbac", "iam policy", "permissions", "authorization"],
+    "topicId": "identity-policies-in-practice"
+  },
+  {
+    "id": "map-builtin-roles",
+    "domainId": "identity",
+    "azure": { "name": "Built-in roles (Owner/Contributor/Reader)", "blurb": "Coarse, well-known role names." },
+    "aws": { "name": "AWS managed policies", "blurb": "AdministratorAccess, PowerUserAccess, ReadOnlyAccess, per-service policies." },
+    "equivalence": "close",
+    "summary": "Same convenience trade-off. AWS ships hundreds of managed policies; the broad three are the closest analogues to Owner, Contributor and Reader.",
+    "keyDifferences": [
+      "AWS managed policies are versioned by AWS and change under you as services evolve.",
+      "PowerUserAccess is roughly Contributor: everything except IAM and organisation management."
+    ],
+    "gotchas": [
+      "Attaching AdministratorAccess 'temporarily' to unblock a deploy is the single most common permanent security debt in AWS estates."
+    ],
+    "tags": ["managed policy", "roles", "least privilege"]
+  },
+  {
+    "id": "map-app-registration",
+    "domainId": "identity",
+    "azure": { "name": "App Registration", "blurb": "Register an app to get OIDC/OAuth client credentials." },
+    "aws": { "name": "Cognito app client / IAM OIDC provider", "blurb": "Cognito for end users; IAM OIDC provider for federating CI and workloads." },
+    "equivalence": "partial",
+    "summary": "Which one you need depends on who is signing in. Human customers of your app go to Cognito; machines and pipelines federate into IAM roles.",
+    "keyDifferences": [
+      "Cognito user pools hold users; identity pools exchange a token for temporary AWS credentials. They are different things and you may need both.",
+      "There is no single 'app registration' object spanning both purposes."
+    ],
+    "gotchas": [
+      "Cognito's hosted UI and token customisation are less flexible than Entra's; check your requirements before assuming a lift-and-shift of the auth flow."
+    ],
+    "tags": ["app registration", "oidc", "cognito", "oauth"]
+  },
+  {
+    "id": "map-workload-federation",
+    "domainId": "identity",
+    "azure": { "name": "Workload identity federation", "blurb": "Trust an external OIDC issuer instead of storing a secret." },
+    "aws": { "name": "IAM OIDC identity provider (incl. IRSA)", "blurb": "Same pattern; for EKS pods it is called IAM Roles for Service Accounts." },
+    "equivalence": "direct",
+    "summary": "Both let GitHub Actions or a Kubernetes pod assume a cloud role with no stored secret. If you already use federation on Azure, the concept transfers exactly.",
+    "keyDifferences": [
+      "The trust policy pins the issuer plus a subject condition — get the sub claim pattern wrong and any repo in the org can assume your role.",
+      "EKS Pod Identity is the newer, simpler alternative to IRSA for pods."
+    ],
+    "gotchas": [
+      "A trust policy with StringLike on sub and a bare wildcard is a full account compromise waiting to happen. Pin the repository and the ref."
+    ],
+    "tags": ["federation", "oidc", "github actions", "irsa", "eks"],
+    "topicId": "devops-cicd-auth"
+  },
+  {
+    "id": "map-conditional-access",
+    "domainId": "identity",
+    "azure": { "name": "Conditional Access", "blurb": "Policy engine over sign-in signals." },
+    "aws": { "name": "IAM policy conditions + SCPs", "blurb": "Condition keys on IP, MFA, tags, VPC endpoint, and more." },
+    "equivalence": "partial",
+    "summary": "AWS has no equivalent risk-based engine, but IAM condition keys cover a good share of the same requirements declaratively.",
+    "keyDifferences": [
+      "Common keys: aws:MultiFactorAuthPresent, aws:SourceIp, aws:PrincipalTag, aws:SourceVpce, aws:RequestedRegion.",
+      "Device compliance and sign-in risk signals come from your external IdP, not from AWS."
+    ],
+    "gotchas": [
+      "aws:SourceIp does not do what you expect for calls made by AWS services on your behalf — use aws:ViaAWSService to carve those out."
+    ],
+    "tags": ["conditional access", "condition keys", "mfa"]
+  },
+  {
+    "id": "map-aadds",
+    "domainId": "identity",
+    "azure": { "name": "Microsoft Entra Domain Services", "blurb": "Managed AD domain for legacy workloads." },
+    "aws": { "name": "AWS Managed Microsoft AD", "blurb": "Managed AD in a VPC, part of AWS Directory Service." },
+    "equivalence": "direct",
+    "summary": "A close match, including the usual trust relationship options back to an on-premises forest.",
+    "keyDifferences": [
+      "AWS Managed Microsoft AD is a real domain controller pair you can extend, and supports schema extensions.",
+      "It is VPC-scoped, so cross-VPC use needs sharing or peering."
+    ],
+    "gotchas": [],
+    "tags": ["active directory", "domain services", "ldap"]
+  },
+  {
+    "id": "map-vm-ec2",
+    "domainId": "compute",
+    "azure": { "name": "Virtual Machines", "blurb": "Sizes like Standard_D4s_v5." },
+    "aws": { "name": "Amazon EC2", "blurb": "Instance types like m6i.xlarge." },
+    "equivalence": "direct",
+    "summary": "The most one-to-one mapping in the whole platform. Naming, disk attachment and image handling differ; the concept does not.",
+    "keyDifferences": [
+      "EC2 instance families encode purpose: m general, c compute, r memory, t burstable, g/p GPU.",
+      "Access is by key pair by default, but Systems Manager Session Manager is the modern, port-free way in.",
+      "An instance profile (wrapping an IAM role) is how the VM gets permissions."
+    ],
+    "gotchas": [
+      "t-family instances are burstable and throttle to a baseline once credits run out. Benchmarks on a fresh t3 look great and production does not.",
+      "Public IPs are not attached automatically in every subnet configuration; check the subnet's auto-assign setting."
+    ],
+    "tags": ["vm", "ec2", "compute", "instance"],
+    "topicId": "compute-vms-and-instances"
+  },
+  {
+    "id": "map-vmss-asg",
+    "domainId": "compute",
+    "azure": { "name": "VM Scale Sets", "blurb": "Autoscaling group of identical VMs." },
+    "aws": { "name": "EC2 Auto Scaling Group", "blurb": "Launch template plus scaling policies across AZs." },
+    "equivalence": "direct",
+    "summary": "Same job. AWS splits the 'what to launch' (launch template) from the 'how many and where' (ASG), which is cleaner once you are used to it.",
+    "keyDifferences": [
+      "An ASG spans subnets in multiple AZs and balances capacity across them by default.",
+      "Health checks can come from the load balancer, which is usually what you want over the EC2 status check alone."
+    ],
+    "gotchas": [
+      "Leaving the health check type as EC2 means a hung application keeps serving traffic because the instance itself is fine."
+    ],
+    "tags": ["scale set", "autoscaling", "asg", "launch template"]
+  },
+  {
+    "id": "map-app-service",
+    "domainId": "compute",
+    "azure": { "name": "App Service (Web Apps)", "blurb": "Push code, get a managed HTTPS endpoint, slots and scaling included." },
+    "aws": { "name": "App Runner / Elastic Beanstalk / ECS Fargate", "blurb": "Three different answers depending on how much control you want." },
+    "equivalence": "partial",
+    "summary": "There is no single App Service on AWS, and choosing badly here causes more rework than any other decision in the migration.",
+    "keyDifferences": [
+      "App Runner is the closest in spirit: give it a container or a repo, get a URL with autoscaling and TLS. Least control, least work.",
+      "Elastic Beanstalk is closest in shape for classic zip-deploy apps, but it provisions EC2 you can see and are responsible for.",
+      "ECS on Fargate is the general-purpose answer and what most teams settle on; it costs you a task definition, a load balancer and a pipeline."
+    ],
+    "gotchas": [
+      "Deployment slots have no direct equivalent. Blue/green is a property of your deployment tooling (CodeDeploy, ECS deployment configuration) rather than the host.",
+      "App Service's free managed certificate becomes AWS Certificate Manager, which is free for use on ALB/CloudFront but must be requested in the right region."
+    ],
+    "tags": ["app service", "web app", "app runner", "beanstalk", "fargate", "paas"],
+    "topicId": "compute-app-service-landing"
+  },
+  {
+    "id": "map-functions-lambda",
+    "domainId": "compute",
+    "azure": { "name": "Azure Functions", "blurb": "Triggers and bindings, several hosting plans." },
+    "aws": { "name": "AWS Lambda", "blurb": "Event sources and a handler; no output bindings." },
+    "equivalence": "close",
+    "summary": "Same idea, materially different programming model: Lambda has no bindings, so the I/O that Azure declared in configuration becomes explicit SDK calls in your code.",
+    "keyDifferences": [
+      "No output bindings — you write to the destination yourself with the AWS SDK.",
+      "Concurrency is per-function and account-wide; reserved and provisioned concurrency are the knobs.",
+      "Lambda's event object shape is service-specific and worth typing properly (aws-lambda types for TypeScript)."
+    ],
+    "gotchas": [
+      "The Consumption plan's 'always warm enough' feel does not transfer; cold starts are a design consideration, and provisioned concurrency is the paid answer.",
+      "Durable Functions has no Lambda counterpart — orchestration moves to Step Functions, which is a rewrite, not a port."
+    ],
+    "tags": ["functions", "lambda", "serverless", "triggers", "bindings"],
+    "topicId": "compute-functions-to-lambda"
+  },
+  {
+    "id": "map-durable-step",
+    "domainId": "compute",
+    "azure": { "name": "Durable Functions", "blurb": "Orchestrations written as code with await." },
+    "aws": { "name": "AWS Step Functions", "blurb": "State machines defined in Amazon States Language." },
+    "equivalence": "partial",
+    "summary": "Both do durable orchestration; one expresses it as code, the other as a declarative state machine. Porting means re-expressing control flow, not translating syntax.",
+    "keyDifferences": [
+      "Step Functions state machines are JSON/YAML (or CDK); retries, catches and timeouts are declared per state.",
+      "Express workflows are cheap and high-volume but capped in duration; Standard workflows run up to a year.",
+      "Step Functions can call many AWS APIs directly without a Lambda in between, which often removes glue code."
+    ],
+    "gotchas": [
+      "Entity functions (durable actors) have no equivalent at all. Those usually become DynamoDB items plus conditional writes."
+    ],
+    "tags": ["durable functions", "step functions", "orchestration", "workflow"]
+  },
+  {
+    "id": "map-container-apps",
+    "domainId": "compute",
+    "azure": { "name": "Azure Container Apps", "blurb": "Serverless containers with KEDA-based scaling, including scale to zero." },
+    "aws": { "name": "AWS App Runner / ECS Fargate", "blurb": "App Runner for simple HTTP services; ECS Fargate for everything else." },
+    "equivalence": "close",
+    "summary": "App Runner covers the request-driven case well. Event-driven scale-to-zero on queue depth needs ECS with application autoscaling, or Lambda.",
+    "keyDifferences": [
+      "App Runner has no sidecars and limited networking control; ECS Fargate has both.",
+      "Dapr integration has no AWS counterpart — those capabilities are assembled from individual services."
+    ],
+    "gotchas": [
+      "ECS Fargate does not scale to zero for a service behind a load balancer. If scale-to-zero is why you chose Container Apps, Lambda is the closer fit."
+    ],
+    "tags": ["container apps", "app runner", "fargate", "containers", "keda"]
+  },
+  {
+    "id": "map-aks-eks",
+    "domainId": "compute",
+    "azure": { "name": "Azure Kubernetes Service", "blurb": "Managed control plane, free tier available." },
+    "aws": { "name": "Amazon EKS", "blurb": "Managed control plane, hourly charge, plus data plane." },
+    "equivalence": "close",
+    "summary": "Kubernetes is Kubernetes. The differences are all at the edges: identity, networking, ingress and node management.",
+    "keyDifferences": [
+      "Pod identity is EKS Pod Identity or IRSA rather than AKS workload identity — same idea, different setup.",
+      "The AWS VPC CNI gives pods real VPC IPs, which can exhaust subnet address space surprisingly fast.",
+      "Node groups (managed, self-managed) or Karpenter replace AKS node pools; Fargate profiles are an option for pods with no nodes."
+    ],
+    "gotchas": [
+      "The EKS control plane has an hourly cost per cluster where AKS's is free, which changes the economics of many small clusters.",
+      "The AWS Load Balancer Controller must be installed before Ingress objects do anything."
+    ],
+    "tags": ["aks", "eks", "kubernetes", "containers"],
+    "topicId": "compute-kubernetes"
+  },
+  {
+    "id": "map-acr-ecr",
+    "domainId": "compute",
+    "azure": { "name": "Azure Container Registry", "blurb": "Managed registry with geo-replication." },
+    "aws": { "name": "Amazon ECR", "blurb": "Managed registry, private or public." },
+    "equivalence": "direct",
+    "summary": "Straightforward. The main change is authentication: a short-lived token from the AWS CLI instead of an ACR login.",
+    "keyDifferences": [
+      "Login is `aws ecr get-login-password | docker login --username AWS --password-stdin <account>.dkr.ecr.<region>.amazonaws.com`.",
+      "Repositories must exist before you push — ECR does not create them implicitly by default.",
+      "Cross-region replication is configured explicitly; there is no single geo-replicated endpoint."
+    ],
+    "gotchas": [
+      "Without a lifecycle policy, untagged image layers accumulate and quietly become a real line on the bill."
+    ],
+    "tags": ["acr", "ecr", "registry", "docker", "images"]
+  },
+  {
+    "id": "map-aci-fargate",
+    "domainId": "compute",
+    "azure": { "name": "Azure Container Instances", "blurb": "Run a container without managing a host." },
+    "aws": { "name": "ECS RunTask on Fargate", "blurb": "One-off task launch with no cluster capacity to manage." },
+    "equivalence": "close",
+    "summary": "Same use case — batch jobs and short-lived containers — but AWS requires an ECS cluster and task definition first, even though neither manages servers.",
+    "keyDifferences": [
+      "The 'cluster' in Fargate is a logical namespace, not machines. Creating one is free and instant.",
+      "A task definition is a versioned, immutable document; changing an environment variable creates a new revision."
+    ],
+    "gotchas": [
+      "Fargate tasks need a task execution role (to pull images and write logs) *and* a task role (for your app's own permissions). Confusing the two is a rite of passage."
+    ],
+    "tags": ["aci", "fargate", "ecs", "batch", "containers"]
+  },
+  {
+    "id": "map-static-web-apps",
+    "domainId": "compute",
+    "azure": { "name": "Azure Static Web Apps", "blurb": "Static hosting plus managed functions API and preview environments." },
+    "aws": { "name": "AWS Amplify Hosting / S3 + CloudFront", "blurb": "Amplify for the batteries-included version; S3+CloudFront for full control." },
+    "equivalence": "close",
+    "summary": "Amplify Hosting is the near match, including branch previews. Hand-rolled S3 plus CloudFront is cheaper and more controllable but you own the invalidation and routing rules.",
+    "keyDifferences": [
+      "The linked-API model becomes API Gateway plus Lambda, wired by you.",
+      "SPA fallback routing is a CloudFront function or custom error response mapping 403/404 to /index.html."
+    ],
+    "gotchas": [
+      "Forgetting a CloudFront invalidation after deploy means users keep the old bundle until the TTL expires."
+    ],
+    "tags": ["static web apps", "amplify", "cloudfront", "s3", "spa"]
+  },
+  {
+    "id": "map-batch",
+    "domainId": "compute",
+    "azure": { "name": "Azure Batch", "blurb": "Managed pool scheduling for HPC and large batch jobs." },
+    "aws": { "name": "AWS Batch", "blurb": "Job queues and compute environments over EC2 or Fargate." },
+    "equivalence": "direct",
+    "summary": "Same problem, same shape: define compute environments, submit jobs to queues, let the service scale.",
+    "keyDifferences": [
+      "AWS Batch jobs are containers; Azure Batch tasks can be plain command lines on a pool node.",
+      "Spot capacity is a first-class compute environment option and where most of the savings are."
+    ],
+    "gotchas": [],
+    "tags": ["batch", "hpc", "jobs"]
+  },
+  {
+    "id": "map-service-fabric",
+    "domainId": "compute",
+    "azure": { "name": "Azure Service Fabric", "blurb": "Stateful microservices with a proprietary programming model." },
+    "aws": { "name": "ECS / EKS", "blurb": "No equivalent; stateful services are rebuilt on containers plus a real datastore." },
+    "equivalence": "none",
+    "summary": "Nothing on AWS resembles Service Fabric's reliable collections or actors. Plan a redesign, with state moved out of the compute tier.",
+    "keyDifferences": [
+      "Reliable collections typically become DynamoDB tables with conditional writes, or a relational store.",
+      "The actor model can be approximated with per-entity partition keys, but it is a genuine rewrite."
+    ],
+    "gotchas": [
+      "This is the item most likely to be underestimated on a migration plan. Size it as a rewrite from the start."
+    ],
+    "tags": ["service fabric", "stateful", "actors", "rewrite"]
+  },
+  {
+    "id": "map-blob-s3",
+    "domainId": "storage",
+    "azure": { "name": "Blob Storage", "blurb": "Account → container → blob, with block/append/page types." },
+    "aws": { "name": "Amazon S3", "blurb": "Bucket → key. That is the whole hierarchy." },
+    "equivalence": "close",
+    "summary": "The workhorse migration. Two levels of addressing collapse into one, folders stop existing, and the bucket name is globally unique across all AWS customers.",
+    "keyDifferences": [
+      "Bucket names are globally unique and DNS-compatible; you cannot have 'images' the way you can have a container called 'images'.",
+      "There is no directory concept — 'folders' are a console illusion over key prefixes containing slashes.",
+      "Append blobs and page blobs have no equivalent. Append-style logging becomes new objects, or Kinesis Firehose.",
+      "S3 is strongly read-after-write consistent for all operations, so the old eventual-consistency workarounds are unnecessary."
+    ],
+    "gotchas": [
+      "Public access is blocked by default at the account and bucket level. Making a bucket public requires deliberately disabling Block Public Access — and usually the right answer is CloudFront with OAC instead.",
+      "Listing a 'directory' with millions of objects is a paginated scan, not a directory read. Design key prefixes with that in mind."
+    ],
+    "tags": ["blob", "s3", "object storage", "bucket", "container"],
+    "topicId": "storage-blob-to-s3"
+  },
+  {
+    "id": "map-blob-tiers",
+    "domainId": "storage",
+    "azure": { "name": "Blob access tiers", "blurb": "Hot, Cool, Cold, Archive set per blob or account." },
+    "aws": { "name": "S3 storage classes", "blurb": "Standard, Standard-IA, One Zone-IA, Glacier Instant/Flexible/Deep Archive, Intelligent-Tiering." },
+    "equivalence": "close",
+    "summary": "Same economics — cheaper storage in exchange for retrieval cost and latency — with more granularity and an automatic option AWS actively recommends.",
+    "keyDifferences": [
+      "Intelligent-Tiering moves objects between access tiers automatically for a small monitoring fee, and has no Azure equivalent.",
+      "Glacier Flexible and Deep Archive require a restore request before the object is readable, like Archive tier.",
+      "One Zone-IA trades AZ redundancy for price — there is no Azure tier that does this."
+    ],
+    "gotchas": [
+      "IA classes have a minimum billable object size and a minimum storage duration. Cycling many small objects through Standard-IA can cost more than Standard."
+    ],
+    "tags": ["tiers", "storage class", "glacier", "archive", "lifecycle"]
+  },
+  {
+    "id": "map-azure-files",
+    "domainId": "storage",
+    "azure": { "name": "Azure Files", "blurb": "SMB and NFS shares, mountable from Windows and Linux." },
+    "aws": { "name": "Amazon EFS / FSx for Windows File Server", "blurb": "EFS is NFS-only; FSx provides real SMB with AD integration." },
+    "equivalence": "close",
+    "summary": "The split matters: if your workload needs SMB and Active Directory ACLs, EFS will not do — you need FSx for Windows File Server.",
+    "keyDifferences": [
+      "EFS is NFSv4 only, elastic, and multi-AZ. It is the default for Linux workloads.",
+      "FSx for Windows File Server is a managed Windows file system with SMB, DFS namespaces and AD-based ACLs.",
+      "Neither is reachable over the public internet — both live in a VPC, unlike Azure Files' public endpoint option."
+    ],
+    "gotchas": [
+      "EFS throughput used to be tied to size in Bursting mode; check the throughput mode before diagnosing 'slow NFS'.",
+      "There is no equivalent of Azure File Sync's cloud tiering built into EFS — that is AWS Storage Gateway."
+    ],
+    "tags": ["azure files", "efs", "fsx", "smb", "nfs", "file share"]
+  },
+  {
+    "id": "map-managed-disks",
+    "domainId": "storage",
+    "azure": { "name": "Managed Disks", "blurb": "Premium SSD, Standard SSD/HDD, Ultra Disk." },
+    "aws": { "name": "Amazon EBS", "blurb": "gp3, io2 Block Express, st1, sc1." },
+    "equivalence": "direct",
+    "summary": "Block storage attached to one instance. gp3 is the sensible default and decouples IOPS from volume size, which Azure's tiers do not.",
+    "keyDifferences": [
+      "gp3 lets you provision IOPS and throughput independently of capacity — no more oversizing a disk to buy performance.",
+      "EBS volumes are AZ-scoped and can only attach to instances in the same AZ (Multi-Attach on io2 aside).",
+      "Snapshots are incremental and stored in S3, restorable into any AZ in the region."
+    ],
+    "gotchas": [
+      "An instance's EBS bandwidth is capped by the instance type. A fast volume on a small instance is still a slow disk."
+    ],
+    "tags": ["disks", "ebs", "block storage", "iops", "gp3"]
+  },
+  {
+    "id": "map-sas-presigned",
+    "domainId": "storage",
+    "azure": { "name": "SAS token", "blurb": "Signed URL granting scoped, time-limited access." },
+    "aws": { "name": "S3 presigned URL", "blurb": "Signed URL for one object and one operation." },
+    "equivalence": "close",
+    "summary": "Same pattern for browser uploads and temporary downloads, with a narrower scope on AWS and a hard expiry ceiling.",
+    "keyDifferences": [
+      "A presigned URL covers one object and one HTTP method. There is no container-wide equivalent of an account SAS.",
+      "The URL inherits the permissions of the identity that signed it — if that identity's access is revoked, the URL dies.",
+      "Maximum lifetime is bounded by the signing credential; role-derived credentials expire in hours, not days."
+    ],
+    "gotchas": [
+      "Signing with a role's temporary credentials means the URL cannot outlive the session, which surprises teams who signed with an IAM user in a prototype.",
+      "For multi-file browser uploads, presigned POST policies are usually a better fit than many presigned PUTs."
+    ],
+    "tags": ["sas", "presigned url", "upload", "download", "sharing"],
+    "topicId": "storage-blob-to-s3"
+  },
+  {
+    "id": "map-storage-queue-sqs",
+    "domainId": "storage",
+    "azure": { "name": "Azure Storage Queues", "blurb": "Simple, cheap queue inside a storage account." },
+    "aws": { "name": "Amazon SQS", "blurb": "The default AWS queue; standard or FIFO." },
+    "equivalence": "direct",
+    "summary": "SQS covers both Storage Queues and much of Service Bus queues, so this mapping is simple in the cheap direction and nuanced in the other.",
+    "keyDifferences": [
+      "Visibility timeout replaces the invisibility window; the semantics are the same.",
+      "Standard queues are at-least-once and unordered; FIFO queues give ordering and exactly-once processing at lower throughput."
+    ],
+    "gotchas": [
+      "Always configure a dead-letter queue with a redrive policy. Without one, a poison message retries forever."
+    ],
+    "tags": ["queue", "sqs", "storage queue", "messaging"]
+  },
+  {
+    "id": "map-datalake-s3",
+    "domainId": "storage",
+    "azure": { "name": "Data Lake Storage Gen2", "blurb": "Blob with a real hierarchical namespace and POSIX ACLs." },
+    "aws": { "name": "S3 + Lake Formation", "blurb": "S3 for bytes; Lake Formation for fine-grained governance." },
+    "equivalence": "partial",
+    "summary": "S3 has no hierarchical namespace, so directory-level rename and POSIX ACLs do not transfer. Governance moves to a separate service.",
+    "keyDifferences": [
+      "Renaming a 'directory' in S3 means copying and deleting every object under the prefix.",
+      "Lake Formation grants table- and column-level permissions over data catalogued in AWS Glue."
+    ],
+    "gotchas": [
+      "Analytics jobs that relied on atomic directory rename for commit semantics (classic Hadoop output committers) need the S3-optimised committer instead."
+    ],
+    "tags": ["data lake", "adls", "s3", "lake formation", "analytics"]
+  },
+  {
+    "id": "map-backup",
+    "domainId": "storage",
+    "azure": { "name": "Azure Backup", "blurb": "Policy-driven backup with a Recovery Services vault." },
+    "aws": { "name": "AWS Backup", "blurb": "Central backup plans across EBS, RDS, EFS, DynamoDB and more." },
+    "equivalence": "close",
+    "summary": "Comparable central backup orchestration. AWS Backup selects resources by tag, which is another reason tagging discipline matters early.",
+    "keyDifferences": [
+      "Backup plans assign resources by tag or by ARN — tag-based selection is how you get 'everything in this workload'.",
+      "Vault Lock provides WORM retention for compliance scenarios."
+    ],
+    "gotchas": [
+      "Backups are per region by default; cross-region copy is an explicit rule in the plan, not a default."
+    ],
+    "tags": ["backup", "vault", "retention", "dr"]
+  },
+  {
+    "id": "map-site-recovery",
+    "domainId": "storage",
+    "azure": { "name": "Azure Site Recovery", "blurb": "Replicate and fail over VMs." },
+    "aws": { "name": "AWS Elastic Disaster Recovery", "blurb": "Continuous block-level replication with fast failover." },
+    "equivalence": "close",
+    "summary": "Same purpose. The same agent-based technology also underpins AWS Application Migration Service, so DR tooling and migration tooling are the same family.",
+    "keyDifferences": [
+      "Replication targets a low-cost staging area and only provisions full instances on drill or failover.",
+      "Failback is supported but should be rehearsed, not assumed."
+    ],
+    "gotchas": [],
+    "tags": ["dr", "site recovery", "drs", "failover"]
+  },
+  {
+    "id": "map-sql-rds",
+    "domainId": "data",
+    "azure": { "name": "Azure SQL Database", "blurb": "PaaS SQL Server with DTU/vCore sizing." },
+    "aws": { "name": "Amazon RDS for SQL Server", "blurb": "Managed SQL Server instances; you pick the instance class." },
+    "equivalence": "partial",
+    "summary": "Both are managed SQL Server, but Azure SQL Database is a heavily abstracted derivative while RDS gives you something much closer to a normal SQL Server instance.",
+    "keyDifferences": [
+      "RDS exposes an instance with a version, an instance class and storage you size — no serverless auto-pause equivalent.",
+      "Cross-database queries, SQL Agent and linked servers behave more like on-premises SQL Server on RDS than on Azure SQL Database.",
+      "Elastic pools have no counterpart; consolidation means multiple databases on one RDS instance."
+    ],
+    "gotchas": [
+      "Azure SQL-specific T-SQL and features (elastic queries, external tables to blob, Azure-specific DMVs) will not port. Audit for them before estimating.",
+      "RDS SQL Server licensing is included in the hourly rate; check whether your existing licences and Hybrid Benefit change the maths."
+    ],
+    "tags": ["sql", "rds", "database", "relational"],
+    "topicId": "data-relational-migration"
+  },
+  {
+    "id": "map-sqlmi",
+    "domainId": "data",
+    "azure": { "name": "SQL Managed Instance", "blurb": "Near-full SQL Server surface, VNet-injected." },
+    "aws": { "name": "RDS for SQL Server / RDS Custom", "blurb": "RDS Custom when you need OS or instance-level access." },
+    "equivalence": "close",
+    "summary": "RDS for SQL Server is usually enough. RDS Custom exists for the cases that need agent installs, custom CLR or specific patch control.",
+    "keyDifferences": [
+      "RDS Custom gives you SSH and sysadmin-adjacent access, at the cost of taking back some management responsibility.",
+      "Multi-AZ RDS provides synchronous standby failover, comparable to a Managed Instance business-critical tier."
+    ],
+    "gotchas": [],
+    "tags": ["managed instance", "rds custom", "sql server"]
+  },
+  {
+    "id": "map-postgres",
+    "domainId": "data",
+    "azure": { "name": "Azure Database for PostgreSQL", "blurb": "Flexible Server, managed Postgres." },
+    "aws": { "name": "RDS for PostgreSQL / Aurora PostgreSQL", "blurb": "RDS for standard Postgres; Aurora for the AWS-native storage engine." },
+    "equivalence": "direct",
+    "summary": "The easiest database move there is. Aurora is wire-compatible with Postgres and usually the better choice for anything with real load.",
+    "keyDifferences": [
+      "Aurora separates compute from a distributed storage layer, giving faster failover and up to 15 low-lag read replicas.",
+      "Aurora Serverless v2 scales capacity in fine-grained increments and is the closest thing to Azure's serverless tier.",
+      "Extension availability differs — check your extension list against the target engine version first."
+    ],
+    "gotchas": [
+      "Aurora's storage is billed on what you use and does not shrink after a large delete until you rebuild. Plan for that on write-heavy churn."
+    ],
+    "tags": ["postgres", "postgresql", "rds", "aurora"],
+    "topicId": "data-relational-migration"
+  },
+  {
+    "id": "map-mysql",
+    "domainId": "data",
+    "azure": { "name": "Azure Database for MySQL", "blurb": "Flexible Server, managed MySQL." },
+    "aws": { "name": "RDS for MySQL / Aurora MySQL", "blurb": "Same choice as Postgres: standard engine or Aurora." },
+    "equivalence": "direct",
+    "summary": "Mechanically simple. The interesting work is in connection handling and IAM-based auth, not in the data.",
+    "keyDifferences": [
+      "RDS Proxy is the answer to connection storms from Lambda — there is no Azure equivalent you will be porting.",
+      "IAM database authentication lets you drop stored passwords entirely for supported engines."
+    ],
+    "gotchas": [],
+    "tags": ["mysql", "rds", "aurora", "rds proxy"]
+  },
+  {
+    "id": "map-cosmos-dynamo",
+    "domainId": "data",
+    "azure": { "name": "Cosmos DB (NoSQL API)", "blurb": "Schema-free documents, SQL-like queries, RU-based throughput." },
+    "aws": { "name": "Amazon DynamoDB", "blurb": "Key-value and document store with rigid key-driven access." },
+    "equivalence": "partial",
+    "summary": "Listed as an equivalent everywhere, and it is the most misleading mapping in the catalogue. This is a data-model redesign, not a port.",
+    "keyDifferences": [
+      "DynamoDB has no ad-hoc query language. Every access pattern must be served by the partition/sort key or a secondary index, designed up front.",
+      "There is no equivalent of Cosmos's SQL SELECT with arbitrary WHERE clauses; a Scan is a full-table read and is not a query.",
+      "Consistency is per-request (eventual or strong) rather than a five-level account setting.",
+      "Capacity is RCU/WCU or on-demand, not RU/s, and item size is capped at 400 KB."
+    ],
+    "gotchas": [
+      "Teams port the documents, keep the query patterns and then discover every read is a Scan. Model the access patterns first, then the table.",
+      "Single-table design is idiomatic and unfamiliar. Budget real learning time for it rather than treating it as an implementation detail."
+    ],
+    "tags": ["cosmos", "dynamodb", "nosql", "single table design", "redesign"],
+    "topicId": "data-cosmos-to-dynamodb"
+  },
+  {
+    "id": "map-cosmos-mongo",
+    "domainId": "data",
+    "azure": { "name": "Cosmos DB (MongoDB API)", "blurb": "Mongo wire protocol over Cosmos." },
+    "aws": { "name": "Amazon DocumentDB", "blurb": "MongoDB-compatible managed document database." },
+    "equivalence": "close",
+    "summary": "If you are already on the Mongo API, DocumentDB is a far easier target than DynamoDB — you keep the query model and most driver code.",
+    "keyDifferences": [
+      "DocumentDB supports a specific MongoDB API version; verify your driver and operator usage against the compatibility list.",
+      "It runs inside a VPC with no public endpoint, so local development needs a tunnel or a proxy."
+    ],
+    "gotchas": [
+      "Aggregation pipeline coverage is good but not complete. Test the pipelines you actually run, not a sample."
+    ],
+    "tags": ["cosmos", "mongodb", "documentdb", "document"]
+  },
+  {
+    "id": "map-cosmos-cassandra",
+    "domainId": "data",
+    "azure": { "name": "Cosmos DB (Cassandra API)", "blurb": "CQL over Cosmos." },
+    "aws": { "name": "Amazon Keyspaces", "blurb": "Serverless, Cassandra-compatible." },
+    "equivalence": "close",
+    "summary": "A clean like-for-like if you are on CQL, with serverless capacity rather than provisioned nodes.",
+    "keyDifferences": [
+      "Keyspaces is serverless — there are no nodes, and throughput is on-demand or provisioned.",
+      "Some Cassandra features (materialised views, certain consistency levels) are unsupported."
+    ],
+    "gotchas": [],
+    "tags": ["cassandra", "keyspaces", "cql"]
+  },
+  {
+    "id": "map-cosmos-gremlin",
+    "domainId": "data",
+    "azure": { "name": "Cosmos DB (Gremlin API)", "blurb": "Property graph with Gremlin traversals." },
+    "aws": { "name": "Amazon Neptune", "blurb": "Graph database supporting Gremlin, openCypher and SPARQL." },
+    "equivalence": "close",
+    "summary": "Neptune speaks Gremlin, so traversals largely survive. The operational model is a cluster in a VPC rather than a serverless account.",
+    "keyDifferences": [
+      "Neptune Serverless exists but the default is a provisioned cluster with writer and reader instances.",
+      "Bulk loading goes through the Neptune loader reading from S3."
+    ],
+    "gotchas": [],
+    "tags": ["gremlin", "graph", "neptune"]
+  },
+  {
+    "id": "map-redis",
+    "domainId": "data",
+    "azure": { "name": "Azure Cache for Redis", "blurb": "Managed Redis with several tiers." },
+    "aws": { "name": "ElastiCache / MemoryDB", "blurb": "ElastiCache for caching; MemoryDB when the cache must be the source of truth." },
+    "equivalence": "close",
+    "summary": "ElastiCache is the straight swap. MemoryDB is the option to know about: durable, multi-AZ Redis-compatible storage with no Azure equivalent.",
+    "keyDifferences": [
+      "ElastiCache Serverless removes node sizing entirely and is the low-friction default for new work.",
+      "MemoryDB persists to a transaction log across AZs, so data survives a full cluster failure.",
+      "Cluster mode enabled vs disabled changes the client library configuration you need."
+    ],
+    "gotchas": [
+      "No public endpoint. Anything connecting from outside the VPC needs a tunnel, which changes local development."
+    ],
+    "tags": ["redis", "cache", "elasticache", "memorydb"]
+  },
+  {
+    "id": "map-synapse-redshift",
+    "domainId": "data",
+    "azure": { "name": "Azure Synapse Analytics", "blurb": "Warehouse, Spark pools and pipelines in one workspace." },
+    "aws": { "name": "Redshift + Athena + EMR + Glue", "blurb": "The same capabilities as four separate services." },
+    "equivalence": "partial",
+    "summary": "Synapse's unified workspace has no AWS counterpart; you assemble the equivalent from a warehouse, a query engine, a Spark runtime and an orchestrator.",
+    "keyDifferences": [
+      "Redshift is the MPP warehouse; Redshift Serverless removes cluster sizing.",
+      "Serverless SQL over files in the lake is Amazon Athena, billed per byte scanned.",
+      "Spark pools become EMR or AWS Glue jobs; pipelines become Glue workflows or Step Functions."
+    ],
+    "gotchas": [
+      "Athena costs scale with bytes scanned, so unpartitioned or non-columnar data turns a cheap query into an expensive one. Partition and use Parquet."
+    ],
+    "tags": ["synapse", "redshift", "athena", "emr", "warehouse", "analytics"]
+  },
+  {
+    "id": "map-data-factory",
+    "domainId": "data",
+    "azure": { "name": "Azure Data Factory", "blurb": "Visual ETL pipelines with a large connector library." },
+    "aws": { "name": "AWS Glue (+ Step Functions)", "blurb": "Serverless Spark ETL, a data catalogue, and Step Functions for orchestration." },
+    "equivalence": "partial",
+    "summary": "Glue covers the transform and catalogue halves; the orchestration and connector breadth of Data Factory are thinner and often supplemented with Step Functions or Airflow (MWAA).",
+    "keyDifferences": [
+      "Glue crawlers populate a Data Catalog that Athena, EMR and Redshift Spectrum all share.",
+      "Glue Studio provides a visual editor, but it is Spark-shaped rather than connector-shaped.",
+      "Amazon MWAA (managed Airflow) is the usual answer for complex dependency graphs."
+    ],
+    "gotchas": [],
+    "tags": ["data factory", "glue", "etl", "airflow", "mwaa"]
+  },
+  {
+    "id": "map-ai-search",
+    "domainId": "data",
+    "azure": { "name": "Azure AI Search", "blurb": "Managed search with skillsets and vector support." },
+    "aws": { "name": "Amazon OpenSearch Service / Amazon Kendra", "blurb": "OpenSearch for search infrastructure; Kendra for managed enterprise search." },
+    "equivalence": "partial",
+    "summary": "OpenSearch gives you an engine to operate; Kendra gives you a product. Azure AI Search sits between them, so neither is an exact fit.",
+    "keyDifferences": [
+      "OpenSearch Serverless removes node management and supports vector collections for RAG workloads.",
+      "The indexer/skillset pipeline has no equivalent — ingestion becomes your own code or a Glue job."
+    ],
+    "gotchas": [],
+    "tags": ["search", "opensearch", "kendra", "vector", "rag"]
+  },
+  {
+    "id": "map-stream-analytics",
+    "domainId": "data",
+    "azure": { "name": "Azure Stream Analytics", "blurb": "SQL over streams." },
+    "aws": { "name": "Amazon Managed Service for Apache Flink", "blurb": "Flink applications, with a SQL option." },
+    "equivalence": "close",
+    "summary": "Both do windowed stream processing. Flink is more capable and more work; simple cases sometimes collapse into a Lambda on the stream instead.",
+    "keyDifferences": [
+      "Flink's SQL dialect is not Stream Analytics' dialect — queries are rewritten, not copied.",
+      "For simple filtering and routing, a Lambda event source mapping on Kinesis is far cheaper."
+    ],
+    "gotchas": [],
+    "tags": ["stream analytics", "flink", "streaming", "kinesis"]
+  },
+  {
+    "id": "map-table-storage",
+    "domainId": "data",
+    "azure": { "name": "Azure Table Storage", "blurb": "Cheap key-value with PartitionKey and RowKey." },
+    "aws": { "name": "Amazon DynamoDB", "blurb": "Partition key and sort key — the same shape." },
+    "equivalence": "close",
+    "summary": "Much closer than the Cosmos mapping. PartitionKey and RowKey translate almost directly to partition key and sort key.",
+    "keyDifferences": [
+      "DynamoDB adds secondary indexes, streams, TTL and transactions that Table Storage lacks.",
+      "On-demand capacity means no throughput planning for spiky workloads."
+    ],
+    "gotchas": [
+      "DynamoDB's 400 KB item limit is smaller than you might assume if entities grew organically."
+    ],
+    "tags": ["table storage", "dynamodb", "key value"]
+  },
+  {
+    "id": "map-dms",
+    "domainId": "data",
+    "azure": { "name": "Azure Database Migration Service", "blurb": "Online and offline database migration." },
+    "aws": { "name": "AWS DMS + Schema Conversion Tool", "blurb": "DMS moves data; SCT converts schema and code for heterogeneous moves." },
+    "equivalence": "direct",
+    "summary": "The tool you will actually use for cutover. DMS supports continuous replication, which is what makes a low-downtime switch possible.",
+    "keyDifferences": [
+      "DMS handles the data; stored procedures, triggers and functions are SCT's job for cross-engine moves.",
+      "Change data capture keeps the target in sync while you test, then you cut over."
+    ],
+    "gotchas": [
+      "DMS does not migrate secondary indexes and constraints by default in some configurations — create them on the target after the bulk load for speed, and verify they exist before cutover."
+    ],
+    "tags": ["dms", "migration", "cdc", "schema conversion"],
+    "topicId": "data-relational-migration"
+  },
+  {
+    "id": "map-sb-queue",
+    "domainId": "messaging",
+    "azure": { "name": "Service Bus Queue", "blurb": "Enterprise queue with sessions, dead-lettering and transactions." },
+    "aws": { "name": "Amazon SQS", "blurb": "Standard or FIFO queues with visibility timeouts and DLQs." },
+    "equivalence": "close",
+    "summary": "SQS covers the common cases well but is a simpler product. Sessions, scheduled delivery beyond 15 minutes and transactions need rethinking.",
+    "keyDifferences": [
+      "Service Bus sessions map to FIFO message group IDs, which give per-group ordering with parallel consumption across groups.",
+      "SQS has no peek-lock/complete API pair — you delete the message after successful processing, which is the same contract by another name.",
+      "Scheduled delivery is capped at a 15-minute delay; longer waits need EventBridge Scheduler or Step Functions."
+    ],
+    "gotchas": [
+      "Service Bus's built-in duplicate detection has no SQS equivalent outside FIFO's deduplication window. Idempotent consumers are the durable answer.",
+      "Long polling is off by default in some paths; leaving it off means paying for empty receives and adding latency."
+    ],
+    "tags": ["service bus", "sqs", "queue", "fifo", "dlq"],
+    "topicId": "messaging-queues-and-topics"
+  },
+  {
+    "id": "map-sb-topic",
+    "domainId": "messaging",
+    "azure": { "name": "Service Bus Topic + Subscriptions", "blurb": "One publish, many filtered subscriptions, each durable." },
+    "aws": { "name": "SNS + SQS fan-out (or EventBridge)", "blurb": "SNS publishes; each subscriber gets its own SQS queue." },
+    "equivalence": "partial",
+    "summary": "The single most commonly rebuilt pattern. AWS separates the fan-out (SNS) from the durable per-subscriber buffer (SQS), so what was one resource becomes several.",
+    "keyDifferences": [
+      "SNS alone is not durable for a subscriber that is down. The standard pattern is SNS topic → one SQS queue per consumer → consumer.",
+      "SQL-like subscription filters become SNS message filter policies on message attributes — attribute matching, not expressions over the body.",
+      "EventBridge is often the better target when routing is content-based, since its rules match on the event body itself."
+    ],
+    "gotchas": [
+      "Forgetting the SQS queue between SNS and a consumer means messages are lost whenever the consumer is unavailable.",
+      "SNS filter policies match message *attributes* by default. If your routing key is inside the JSON body, either promote it to an attribute or use EventBridge."
+    ],
+    "tags": ["topic", "sns", "sqs", "fan-out", "pub sub", "eventbridge"],
+    "topicId": "messaging-queues-and-topics"
+  },
+  {
+    "id": "map-event-hubs",
+    "domainId": "messaging",
+    "azure": { "name": "Event Hubs", "blurb": "Partitioned, replayable event stream with consumer groups." },
+    "aws": { "name": "Kinesis Data Streams (or Amazon MSK)", "blurb": "Shards and consumers; MSK when you need real Kafka." },
+    "equivalence": "close",
+    "summary": "Kinesis is the direct concept match — partitions become shards, consumer groups become applications with their own iterators. If you used the Event Hubs Kafka endpoint, go to MSK instead.",
+    "keyDifferences": [
+      "Kinesis shards each have fixed read and write limits; on-demand mode removes the sizing decision.",
+      "Retention is configurable up to a year, comparable to Event Hubs Capture plus retention.",
+      "Lambda integrates natively as a stream consumer with batching and parallelisation factors."
+    ],
+    "gotchas": [
+      "A hot partition key throttles one shard while the stream looks healthy overall — the same trap as Event Hubs partition skew.",
+      "Event Hubs Capture becomes Kinesis Data Firehose writing to S3, a separate service to configure."
+    ],
+    "tags": ["event hubs", "kinesis", "kafka", "msk", "streaming"],
+    "topicId": "messaging-streams"
+  },
+  {
+    "id": "map-event-grid",
+    "domainId": "messaging",
+    "azure": { "name": "Event Grid", "blurb": "Reactive event routing from Azure services and custom topics." },
+    "aws": { "name": "Amazon EventBridge", "blurb": "Event buses with content-based rules and many targets." },
+    "equivalence": "close",
+    "summary": "The closest thing to a one-to-one in this domain, and EventBridge is arguably the more capable of the two.",
+    "keyDifferences": [
+      "Rules match on the event JSON itself, including nested fields, with no separate attribute layer.",
+      "The input transformer reshapes an event before it reaches the target, removing a lot of glue Lambda.",
+      "EventBridge Pipes connects a source to a target with optional filtering and enrichment — no equivalent in Event Grid.",
+      "Schedules (cron and rate) live here too, replacing timer-triggered functions."
+    ],
+    "gotchas": [
+      "Service events land on the default bus in the account and region where they happen. Cross-account routing is a bus-to-bus rule you configure deliberately."
+    ],
+    "tags": ["event grid", "eventbridge", "events", "routing", "scheduler"],
+    "topicId": "messaging-events"
+  },
+  {
+    "id": "map-logic-apps",
+    "domainId": "messaging",
+    "azure": { "name": "Logic Apps", "blurb": "Low-code workflows with hundreds of connectors." },
+    "aws": { "name": "AWS Step Functions", "blurb": "State machines with direct AWS API integrations." },
+    "equivalence": "partial",
+    "summary": "Step Functions is the orchestration equivalent, but the connector ecosystem is not. SaaS connectors become Lambda functions you write.",
+    "keyDifferences": [
+      "Step Functions integrates directly with 200+ AWS APIs without Lambda glue, which is its main strength.",
+      "There is no equivalent to Logic Apps' catalogue of third-party SaaS connectors."
+    ],
+    "gotchas": [
+      "Teams underestimate connector replacement. Inventory which Logic Apps connectors you actually use before sizing this."
+    ],
+    "tags": ["logic apps", "step functions", "workflow", "connectors"]
+  },
+  {
+    "id": "map-apim",
+    "domainId": "messaging",
+    "azure": { "name": "API Management", "blurb": "Gateway, developer portal, policies, products and subscriptions." },
+    "aws": { "name": "Amazon API Gateway", "blurb": "REST, HTTP and WebSocket APIs with usage plans and API keys." },
+    "equivalence": "close",
+    "summary": "Both front your APIs with auth, throttling and transformation. APIM's policy language and developer portal are richer; API Gateway is cheaper and closer to the rest of AWS.",
+    "keyDifferences": [
+      "HTTP APIs are the cheaper, faster option; REST APIs have the fuller feature set (request validation, WAF, private endpoints).",
+      "Authorisation is a Lambda authorizer, a Cognito authorizer or IAM auth — there is no XML policy pipeline.",
+      "There is no built-in developer portal; teams publish OpenAPI docs themselves."
+    ],
+    "gotchas": [
+      "API keys in API Gateway are for usage plans and metering, not authentication. Treat them as identifiers, not secrets."
+    ],
+    "tags": ["apim", "api gateway", "api", "throttling", "authorizer"]
+  },
+  {
+    "id": "map-notification-hubs",
+    "domainId": "messaging",
+    "azure": { "name": "Notification Hubs", "blurb": "Cross-platform push with tag-based targeting." },
+    "aws": { "name": "Amazon SNS mobile push / AWS End User Messaging", "blurb": "Platform applications and endpoints per device." },
+    "equivalence": "close",
+    "summary": "SNS handles the push mechanics. Segment-based campaign targeting is a separate product rather than part of the same service.",
+    "keyDifferences": [
+      "SNS registers each device as a platform endpoint; you manage the mapping from user to endpoints.",
+      "Tag-based broadcast becomes SNS topics per segment, or a campaign product."
+    ],
+    "gotchas": [],
+    "tags": ["push", "notification hubs", "sns", "mobile"]
+  },
+  {
+    "id": "map-signalr",
+    "domainId": "messaging",
+    "azure": { "name": "Azure SignalR Service", "blurb": "Managed WebSocket fan-out for real-time apps." },
+    "aws": { "name": "API Gateway WebSocket API / AWS AppSync", "blurb": "WebSocket routing, or GraphQL subscriptions." },
+    "equivalence": "partial",
+    "summary": "No managed SignalR. You get the transport and manage connection state yourself, usually in DynamoDB.",
+    "keyDifferences": [
+      "API Gateway WebSocket gives you $connect/$disconnect/$default routes; tracking which connection belongs to which user is your code.",
+      "AppSync subscriptions are the higher-level option if a GraphQL model fits."
+    ],
+    "gotchas": [
+      "The SignalR client libraries and hub abstractions do not transfer. This is application work, not configuration."
+    ],
+    "tags": ["signalr", "websocket", "appsync", "realtime"]
+  },
+  {
+    "id": "map-vnet-vpc",
+    "domainId": "networking",
+    "azure": { "name": "Virtual Network", "blurb": "Address space with subnets; outbound internet works by default." },
+    "aws": { "name": "Amazon VPC", "blurb": "Address space with AZ-scoped subnets and explicit route tables." },
+    "equivalence": "close",
+    "summary": "Same primitive, more assembly required. Nothing reaches the internet until you attach a gateway and write a route.",
+    "keyDifferences": [
+      "A subnet lives in exactly one AZ. Multi-AZ means multiple subnets, always.",
+      "'Public subnet' is not a setting — it means the subnet's route table has a default route to an internet gateway.",
+      "AWS reserves five IPs per subnet (network, router, DNS, future use, broadcast) versus Azure's five.",
+      "Outbound internet from a private subnet requires a NAT gateway, which is a real hourly and per-GB cost."
+    ],
+    "gotchas": [
+      "A brand-new VPC gives instances no internet access at all. The missing piece is usually the route table, not the security group.",
+      "NAT gateway data processing charges are a frequent unpleasant surprise on chatty workloads. VPC endpoints for S3 and DynamoDB avoid most of it."
+    ],
+    "tags": ["vnet", "vpc", "subnet", "routing", "nat"],
+    "topicId": "networking-vnet-to-vpc"
+  },
+  {
+    "id": "map-nsg-sg",
+    "domainId": "networking",
+    "azure": { "name": "Network Security Group", "blurb": "Prioritised allow and deny rules on subnets or NICs." },
+    "aws": { "name": "Security Group + Network ACL", "blurb": "Stateful allow-only at the instance; stateless allow/deny at the subnet." },
+    "equivalence": "partial",
+    "summary": "One Azure concept becomes two AWS ones with different semantics, and this is where most day-one connectivity bugs come from.",
+    "keyDifferences": [
+      "Security groups are stateful and allow-only — there is no deny rule and no priority ordering; rules are simply unioned.",
+      "Network ACLs are stateless, so return traffic needs its own rule, and ephemeral port ranges must be open.",
+      "A security group can reference another security group as its source, which is far cleaner than IP ranges and has no Azure equivalent."
+    ],
+    "gotchas": [
+      "Writing a NACL rule and forgetting the return path for ephemeral ports produces a connection that opens and then hangs.",
+      "Because security groups cannot deny, 'allow everything except X' has to be expressed as a NACL rule or not at all."
+    ],
+    "tags": ["nsg", "security group", "nacl", "firewall", "stateful"],
+    "topicId": "networking-security-groups"
+  },
+  {
+    "id": "map-app-gateway-alb",
+    "domainId": "networking",
+    "azure": { "name": "Application Gateway", "blurb": "Layer 7 load balancer with optional WAF." },
+    "aws": { "name": "Application Load Balancer", "blurb": "Layer 7 balancer; WAF is a separate service you attach." },
+    "equivalence": "direct",
+    "summary": "Close match in role. Routing is expressed as listener rules over target groups, and the WAF is bolted on rather than built in.",
+    "keyDifferences": [
+      "Target groups can point at instances, IPs or Lambda functions — the Lambda target is genuinely useful and has no Azure analogue.",
+      "TLS certificates come from AWS Certificate Manager and are free when used on an ALB.",
+      "An ALB requires subnets in at least two AZs."
+    ],
+    "gotchas": [
+      "Health check paths default to / and will mark a healthy API unhealthy if / returns 404. Set the path deliberately."
+    ],
+    "tags": ["application gateway", "alb", "load balancer", "layer 7", "waf"]
+  },
+  {
+    "id": "map-lb-nlb",
+    "domainId": "networking",
+    "azure": { "name": "Azure Load Balancer", "blurb": "Layer 4 balancing, internal or public." },
+    "aws": { "name": "Network Load Balancer", "blurb": "Layer 4, very high throughput, static IP per AZ." },
+    "equivalence": "direct",
+    "summary": "Direct match for TCP/UDP balancing. NLB also gives you a static IP per AZ, which matters for allowlisting.",
+    "keyDifferences": [
+      "NLB preserves the client source IP for instance targets, which changes what your app sees.",
+      "It supports TLS termination if you want it, and PrivateLink endpoints are built on it."
+    ],
+    "gotchas": [],
+    "tags": ["load balancer", "nlb", "layer 4", "tcp"]
+  },
+  {
+    "id": "map-front-door",
+    "domainId": "networking",
+    "azure": { "name": "Azure Front Door", "blurb": "Global entry point: CDN, WAF, routing and failover in one." },
+    "aws": { "name": "CloudFront (+ WAF, + Global Accelerator)", "blurb": "The same capabilities as separate, composable services." },
+    "equivalence": "partial",
+    "summary": "Front Door's single product becomes two or three AWS ones. CloudFront covers HTTP caching and edge routing; Global Accelerator handles anycast TCP/UDP entry.",
+    "keyDifferences": [
+      "CloudFront handles HTTP(S) with caching, origin failover and edge compute (CloudFront Functions, Lambda@Edge).",
+      "Global Accelerator gives static anycast IPs and works for non-HTTP protocols.",
+      "AWS WAF attaches to CloudFront, ALB or API Gateway rather than being part of the CDN product."
+    ],
+    "gotchas": [
+      "Certificates for CloudFront must be requested in us-east-1 regardless of where your origin lives. This trips up almost everyone once."
+    ],
+    "tags": ["front door", "cloudfront", "cdn", "global accelerator", "waf"]
+  },
+  {
+    "id": "map-dns",
+    "domainId": "networking",
+    "azure": { "name": "Azure DNS + Private DNS Zones", "blurb": "Public and private authoritative DNS." },
+    "aws": { "name": "Amazon Route 53", "blurb": "Public and private hosted zones, plus health-checked routing policies." },
+    "equivalence": "direct",
+    "summary": "Route 53 does everything Azure DNS does and absorbs Traffic Manager's job through its routing policies.",
+    "keyDifferences": [
+      "Routing policies (weighted, latency, failover, geolocation, multivalue) replace Traffic Manager entirely.",
+      "Alias records point at AWS resources like ALBs and CloudFront distributions without a CNAME, and work at the zone apex.",
+      "A private hosted zone must be explicitly associated with each VPC that should resolve it."
+    ],
+    "gotchas": [
+      "Registering a domain elsewhere and only creating the hosted zone means nothing resolves — the nameservers at the registrar have to be updated."
+    ],
+    "tags": ["dns", "route 53", "private dns", "traffic manager", "alias"]
+  },
+  {
+    "id": "map-private-link",
+    "domainId": "networking",
+    "azure": { "name": "Private Link / Private Endpoint", "blurb": "Private IP for a PaaS service inside your VNet." },
+    "aws": { "name": "AWS PrivateLink / VPC endpoints", "blurb": "Interface endpoints (ENIs) and gateway endpoints for S3 and DynamoDB." },
+    "equivalence": "close",
+    "summary": "The same private-connectivity story, with one important free variant: gateway endpoints for S3 and DynamoDB cost nothing and route via the route table.",
+    "keyDifferences": [
+      "Interface endpoints create an ENI in your subnet and are billed hourly plus per GB.",
+      "Gateway endpoints (S3, DynamoDB only) are free and are added to route tables rather than subnets.",
+      "Private DNS for an interface endpoint is an option you enable, mirroring Azure's private DNS integration."
+    ],
+    "gotchas": [
+      "Not adding a gateway endpoint for S3 means all S3 traffic from private subnets goes through the NAT gateway and is billed per GB — usually the single easiest cost saving available."
+    ],
+    "tags": ["private link", "private endpoint", "vpc endpoint", "privatelink"]
+  },
+  {
+    "id": "map-peering",
+    "domainId": "networking",
+    "azure": { "name": "VNet Peering", "blurb": "Direct connection between two virtual networks." },
+    "aws": { "name": "VPC Peering / Transit Gateway", "blurb": "Peering for pairs; Transit Gateway for hubs." },
+    "equivalence": "close",
+    "summary": "Peering matches directly but does not transit. Beyond a handful of VPCs, Transit Gateway is the standard answer.",
+    "keyDifferences": [
+      "VPC peering is non-transitive: A–B and B–C does not give A–C.",
+      "Peering requires routes in both route tables, which peering alone does not create.",
+      "Transit Gateway is a hub with route tables of its own and scales to hundreds of attachments."
+    ],
+    "gotchas": [
+      "Overlapping CIDR ranges make peering impossible. Plan address space across accounts before you create the first VPC."
+    ],
+    "tags": ["peering", "transit gateway", "vpc", "cidr"]
+  },
+  {
+    "id": "map-expressroute",
+    "domainId": "networking",
+    "azure": { "name": "ExpressRoute", "blurb": "Private circuit to Azure." },
+    "aws": { "name": "AWS Direct Connect", "blurb": "Private circuit to AWS, with virtual interfaces." },
+    "equivalence": "direct",
+    "summary": "Same product category, same lead times. Both are procurement exercises as much as engineering ones.",
+    "keyDifferences": [
+      "Direct Connect uses private, public and transit virtual interfaces (VIFs) for different destinations.",
+      "A Direct Connect gateway lets one circuit reach VPCs in multiple regions and accounts."
+    ],
+    "gotchas": [
+      "A single Direct Connect connection is not redundant. Resilient designs need two connections, ideally at different locations."
+    ],
+    "tags": ["expressroute", "direct connect", "hybrid", "circuit"]
+  },
+  {
+    "id": "map-vpn-gateway",
+    "domainId": "networking",
+    "azure": { "name": "VPN Gateway", "blurb": "Site-to-site and point-to-site VPN." },
+    "aws": { "name": "AWS Site-to-Site VPN / AWS Client VPN", "blurb": "Two separate services for the two cases." },
+    "equivalence": "close",
+    "summary": "Site-to-site is a close match, including the two-tunnel redundancy model. Point-to-site becomes AWS Client VPN.",
+    "keyDifferences": [
+      "Every Site-to-Site VPN connection provides two tunnels for redundancy; using only one is a common misconfiguration.",
+      "Termination is on a virtual private gateway or a Transit Gateway."
+    ],
+    "gotchas": [],
+    "tags": ["vpn", "site to site", "client vpn", "hybrid"]
+  },
+  {
+    "id": "map-azure-firewall",
+    "domainId": "networking",
+    "azure": { "name": "Azure Firewall", "blurb": "Managed stateful firewall with FQDN filtering." },
+    "aws": { "name": "AWS Network Firewall", "blurb": "Managed firewall using Suricata-compatible rules." },
+    "equivalence": "close",
+    "summary": "Comparable capability. Rules are Suricata syntax, which is more powerful and less friendly than Azure's rule collections.",
+    "keyDifferences": [
+      "Deployment is per-AZ with firewall endpoints and route table changes to force traffic through.",
+      "Domain-list rules cover the common FQDN filtering case without writing Suricata."
+    ],
+    "gotchas": [
+      "Inserting Network Firewall means rewriting route tables. Plan the traffic path before deploying it."
+    ],
+    "tags": ["firewall", "network firewall", "egress", "suricata"]
+  },
+  {
+    "id": "map-bastion",
+    "domainId": "networking",
+    "azure": { "name": "Azure Bastion", "blurb": "Browser RDP/SSH without public IPs." },
+    "aws": { "name": "Systems Manager Session Manager", "blurb": "Agent-based shell access with no inbound ports at all." },
+    "equivalence": "close",
+    "summary": "Session Manager is arguably better: no bastion host, no inbound rules, and every session is logged to CloudTrail and optionally S3.",
+    "keyDifferences": [
+      "It needs the SSM agent (preinstalled on Amazon Linux and recent Windows AMIs) and an instance role with the SSM managed policy.",
+      "Port forwarding through a session is how you reach RDS and Redis from a laptop.",
+      "EC2 Instance Connect Endpoint is the alternative for plain SSH without an agent dependency."
+    ],
+    "gotchas": [
+      "In a private subnet with no NAT, the agent cannot reach the SSM service — add interface endpoints for ssm, ssmmessages and ec2messages."
+    ],
+    "tags": ["bastion", "session manager", "ssm", "ssh", "rdp"]
+  },
+  {
+    "id": "map-ddos",
+    "domainId": "networking",
+    "azure": { "name": "Azure DDoS Protection", "blurb": "Network-layer DDoS mitigation." },
+    "aws": { "name": "AWS Shield (Standard / Advanced)", "blurb": "Standard is automatic and free; Advanced adds response team and cost protection." },
+    "equivalence": "direct",
+    "summary": "Shield Standard is on by default for everyone, which is a genuine difference from Azure's opt-in paid tier for the equivalent protection level.",
+    "keyDifferences": [
+      "Shield Advanced adds 24/7 access to the DDoS response team and billing protection during an attack.",
+      "Application-layer protection is AWS WAF, purchased separately."
+    ],
+    "gotchas": [],
+    "tags": ["ddos", "shield", "waf", "protection"]
+  },
+  {
+    "id": "map-keyvault-secrets",
+    "domainId": "security",
+    "azure": { "name": "Key Vault (secrets)", "blurb": "Store connection strings, passwords and API keys." },
+    "aws": { "name": "AWS Secrets Manager", "blurb": "Secrets with built-in rotation and native RDS integration." },
+    "equivalence": "close",
+    "summary": "The natural target for anything credential-shaped, especially database logins where automatic rotation is a first-class feature.",
+    "keyDifferences": [
+      "Secrets Manager charges per secret per month plus API calls, unlike Key Vault's per-operation model.",
+      "Rotation Lambdas for RDS engines are provided; rotating anything else is a function you write.",
+      "Secrets are encrypted with a KMS key, and cross-account access needs both a resource policy and KMS key permissions."
+    ],
+    "gotchas": [
+      "Fetching a secret on every request instead of caching turns into a surprising API bill and adds latency. Cache with a TTL, or use the Lambda extension / SDK caching client."
+    ],
+    "tags": ["key vault", "secrets manager", "secrets", "rotation"],
+    "topicId": "security-secrets-and-config"
+  },
+  {
+    "id": "map-keyvault-config",
+    "domainId": "security",
+    "azure": { "name": "Key Vault / App Configuration (settings)", "blurb": "Non-secret configuration and feature flags." },
+    "aws": { "name": "SSM Parameter Store (+ AWS AppConfig)", "blurb": "Standard parameters are free; AppConfig adds validated, staged rollouts." },
+    "equivalence": "close",
+    "summary": "The decision most teams get wrong: Parameter Store handles configuration and modest secrets far more cheaply than Secrets Manager.",
+    "keyDifferences": [
+      "Standard parameters are free and support SecureString values encrypted with KMS — good enough for many secrets.",
+      "Parameters are hierarchical (/app/prod/db/host) and can be fetched by path in one call.",
+      "AppConfig adds validators, deployment strategies and feature flags, closest to Azure App Configuration."
+    ],
+    "gotchas": [
+      "Parameter Store has no built-in rotation. If a credential must rotate automatically, that is Secrets Manager's job.",
+      "Advanced parameters are billed; the switch from standard to advanced is easy to make accidentally by exceeding the size limit."
+    ],
+    "tags": ["app configuration", "parameter store", "ssm", "appconfig", "feature flags"],
+    "topicId": "security-secrets-and-config"
+  },
+  {
+    "id": "map-keyvault-keys",
+    "domainId": "security",
+    "azure": { "name": "Key Vault (keys)", "blurb": "Cryptographic keys for encryption and signing." },
+    "aws": { "name": "AWS KMS", "blurb": "Customer managed keys with key policies, used by nearly every AWS service." },
+    "equivalence": "close",
+    "summary": "KMS is more central to AWS than Key Vault keys are to Azure — encryption at rest across services routes through it, so key policy mistakes surface in unexpected places.",
+    "keyDifferences": [
+      "Every KMS key has a key policy; without a statement enabling IAM, even an account administrator cannot use the key.",
+      "AWS managed keys (aws/s3, aws/rds) are free and automatic; customer managed keys cost per month plus requests.",
+      "Envelope encryption via the AWS Encryption SDK is the pattern for data larger than 4 KB."
+    ],
+    "gotchas": [
+      "Deleting a KMS key is a scheduled deletion with a mandatory waiting period, and everything encrypted with it becomes unrecoverable. Treat it as irreversible.",
+      "Cross-account use of an encrypted resource needs permissions on the key as well as on the resource. This is the second half people forget."
+    ],
+    "tags": ["kms", "keys", "encryption", "key policy"]
+  },
+  {
+    "id": "map-keyvault-certs",
+    "domainId": "security",
+    "azure": { "name": "Key Vault (certificates)", "blurb": "Certificate issuance and lifecycle." },
+    "aws": { "name": "AWS Certificate Manager", "blurb": "Free public certs for AWS endpoints, auto-renewed." },
+    "equivalence": "close",
+    "summary": "ACM certificates are free and renew themselves, but only when used with AWS services — you cannot export the private key of a public ACM certificate.",
+    "keyDifferences": [
+      "Public ACM certificates cannot be exported; they attach to ALB, NLB, CloudFront and API Gateway.",
+      "ACM Private CA covers internal PKI and is billed separately.",
+      "Certificates for CloudFront must live in us-east-1."
+    ],
+    "gotchas": [
+      "If you need the certificate on an EC2 instance or an on-premises box, ACM public certificates will not work. Plan for Private CA or an external issuer."
+    ],
+    "tags": ["certificates", "acm", "tls", "ssl"]
+  },
+  {
+    "id": "map-defender",
+    "domainId": "security",
+    "azure": { "name": "Microsoft Defender for Cloud", "blurb": "Posture management plus workload threat protection." },
+    "aws": { "name": "Security Hub + GuardDuty + Inspector", "blurb": "Posture, threat detection and vulnerability scanning as three services." },
+    "equivalence": "partial",
+    "summary": "The capability exists but is unbundled. Security Hub aggregates findings from the others into one view, which is the closest thing to a Defender dashboard.",
+    "keyDifferences": [
+      "GuardDuty analyses CloudTrail, VPC flow logs and DNS logs for threats with no agent to install.",
+      "Inspector scans EC2, ECR images and Lambda for known vulnerabilities.",
+      "Security Hub runs standards checks (CIS, AWS Foundational Security Best Practices) and aggregates everything."
+    ],
+    "gotchas": [
+      "Each service is enabled per region per account. Turning it on in one region and assuming coverage is a real and common gap — use Organizations delegated administration."
+    ],
+    "tags": ["defender", "security hub", "guardduty", "inspector", "posture"]
+  },
+  {
+    "id": "map-sentinel",
+    "domainId": "security",
+    "azure": { "name": "Microsoft Sentinel", "blurb": "Cloud-native SIEM and SOAR." },
+    "aws": { "name": "Amazon Security Lake + partner SIEM", "blurb": "AWS normalises and centralises; the SIEM itself is usually third party." },
+    "equivalence": "partial",
+    "summary": "AWS does not sell a Sentinel-equivalent SIEM. Security Lake collects and normalises to OCSF, and you bring Splunk, OpenSearch or another analytics tier on top.",
+    "keyDifferences": [
+      "Security Lake centralises logs across accounts and regions into S3 in a normalised schema.",
+      "Detection rules and playbooks live in whatever analytics tool you choose."
+    ],
+    "gotchas": [
+      "Budget for the SIEM as a separate line item; this is a genuine gap rather than a renamed service."
+    ],
+    "tags": ["sentinel", "siem", "security lake", "ocsf", "soar"]
+  },
+  {
+    "id": "map-monitor-metrics",
+    "domainId": "observability",
+    "azure": { "name": "Azure Monitor Metrics", "blurb": "Platform metrics with dimensions, free at platform level." },
+    "aws": { "name": "Amazon CloudWatch Metrics", "blurb": "Namespaces, dimensions, and per-metric charging beyond the basics." },
+    "equivalence": "close",
+    "summary": "Same concept. The differences that bite are resolution and cost: detailed monitoring and custom metrics are billed, and one-minute data is not always the default.",
+    "keyDifferences": [
+      "EC2 basic monitoring is five-minute resolution; one-minute requires enabling detailed monitoring.",
+      "Custom metrics are billed per metric per month — a metric with a high-cardinality dimension gets expensive fast.",
+      "Embedded Metric Format lets a Lambda emit metrics through structured logs with no extra API call."
+    ],
+    "gotchas": [
+      "Putting a request ID or user ID in a metric dimension creates a new metric for every value. This is the classic six-figure CloudWatch bill."
+    ],
+    "tags": ["metrics", "cloudwatch", "monitoring", "dimensions"],
+    "topicId": "observability-metrics-logs-traces"
+  },
+  {
+    "id": "map-log-analytics",
+    "domainId": "observability",
+    "azure": { "name": "Log Analytics + KQL", "blurb": "One workspace, one powerful query language." },
+    "aws": { "name": "CloudWatch Logs + Logs Insights", "blurb": "Log groups and streams with a simpler pipe-based query syntax." },
+    "equivalence": "close",
+    "summary": "The capability is there; KQL is not. Logs Insights is a pipe-and-filter language that covers most of the same ground with less expressive power.",
+    "keyDifferences": [
+      "Logs are organised into log groups (usually per application or Lambda) and streams (per instance).",
+      "Retention is per log group and defaults to never expire — an easy and expensive default to leave alone.",
+      "Queries are billed by data scanned, so narrow the time range."
+    ],
+    "gotchas": [
+      "Set a retention policy on every log group. Indefinite retention on a chatty application is one of the most common avoidable AWS costs.",
+      "Structured JSON logs make Logs Insights dramatically more useful — the query language can address fields directly."
+    ],
+    "tags": ["logs", "kql", "logs insights", "retention", "cloudwatch"],
+    "topicId": "observability-metrics-logs-traces"
+  },
+  {
+    "id": "map-app-insights",
+    "domainId": "observability",
+    "azure": { "name": "Application Insights", "blurb": "Auto-instrumented APM: requests, dependencies, exceptions, live metrics." },
+    "aws": { "name": "CloudWatch Application Signals + X-Ray", "blurb": "OpenTelemetry-based APM plus distributed tracing." },
+    "equivalence": "partial",
+    "summary": "The single biggest day-to-day loss for developers. Nothing gives you the same amount of insight from a single SDK reference and a connection string.",
+    "keyDifferences": [
+      "Instrumentation is OpenTelemetry-based via the AWS Distro for OpenTelemetry (ADOT), which is portable but more configuration.",
+      "X-Ray provides the trace map and per-segment timing; Application Signals adds SLOs and service-level views.",
+      "There is no Live Metrics Stream equivalent."
+    ],
+    "gotchas": [
+      "Dependency tracking is not automatic in the way App Insights makes it. Budget instrumentation work rather than assuming parity.",
+      "X-Ray samples by default. Debugging a rare error can mean the trace you need was never recorded — adjust the sampling rule."
+    ],
+    "tags": ["application insights", "apm", "x-ray", "opentelemetry", "tracing"],
+    "topicId": "observability-metrics-logs-traces"
+  },
+  {
+    "id": "map-alerts",
+    "domainId": "observability",
+    "azure": { "name": "Azure Monitor Alerts + Action Groups", "blurb": "Alert rules with reusable notification targets." },
+    "aws": { "name": "CloudWatch Alarms + SNS", "blurb": "Alarms publish to an SNS topic; subscribers do the notifying." },
+    "equivalence": "close",
+    "summary": "Action groups become SNS topics. Composite alarms cover the 'only page me if both are bad' case.",
+    "keyDifferences": [
+      "An alarm has three states — OK, ALARM and INSUFFICIENT_DATA — and the third catches people out when a metric stops reporting.",
+      "Metric math and anomaly detection alarms remove a lot of static-threshold guesswork."
+    ],
+    "gotchas": [
+      "Treat missing data explicitly. The default treatment can leave an alarm silently stuck in INSUFFICIENT_DATA while the service is down."
+    ],
+    "tags": ["alerts", "alarms", "sns", "notifications", "oncall"]
+  },
+  {
+    "id": "map-activity-log",
+    "domainId": "observability",
+    "azure": { "name": "Activity Log", "blurb": "Control-plane audit of who did what." },
+    "aws": { "name": "AWS CloudTrail", "blurb": "Management and data events across all services." },
+    "equivalence": "direct",
+    "summary": "The audit trail. CloudTrail is on by default for management events and is the first place to look during any incident.",
+    "keyDifferences": [
+      "Management events are recorded free for 90 days; longer retention means a trail writing to S3.",
+      "Data events (S3 object access, Lambda invokes) are high volume and off by default because they are billed.",
+      "An organisation trail captures every account centrally."
+    ],
+    "gotchas": [
+      "CloudTrail delivery to S3 is not instant. For real-time reaction, use EventBridge rules on the API call instead."
+    ],
+    "tags": ["audit", "cloudtrail", "activity log", "compliance"]
+  },
+  {
+    "id": "map-grafana-prometheus",
+    "domainId": "observability",
+    "azure": { "name": "Azure Managed Grafana / Managed Prometheus", "blurb": "Managed open-source observability stack." },
+    "aws": { "name": "Amazon Managed Grafana / Amazon Managed Service for Prometheus", "blurb": "The same two managed products." },
+    "equivalence": "direct",
+    "summary": "As close to identical as this catalogue gets. If your dashboards are already Grafana, they largely move as JSON.",
+    "keyDifferences": [
+      "Managed Grafana authenticates through IAM Identity Center rather than Entra ID by default.",
+      "Managed Prometheus is remote-write only — you still run a collector or an ADOT agent."
+    ],
+    "gotchas": [],
+    "tags": ["grafana", "prometheus", "dashboards", "open source"]
+  },
+  {
+    "id": "map-pipelines",
+    "domainId": "devops",
+    "azure": { "name": "Azure Pipelines", "blurb": "YAML pipelines with tasks and service connections." },
+    "aws": { "name": "CodePipeline + CodeBuild (or keep GitHub Actions)", "blurb": "Pipeline orchestration plus a build service — or no change at all." },
+    "equivalence": "close",
+    "summary": "The most over-migrated component. If your build already runs on GitHub Actions or Azure Pipelines, keep it and change only the deployment credentials and target.",
+    "keyDifferences": [
+      "CodeBuild is the build runner; buildspec.yml is its equivalent of a pipeline job.",
+      "CodePipeline orchestrates stages and is stronger on AWS-native deploy actions than on general build logic.",
+      "OIDC federation lets any external CI assume an AWS role with no stored keys."
+    ],
+    "gotchas": [
+      "Rewriting working pipelines into CodePipeline early in a migration burns weeks for no user-visible benefit. Move the workload first, the pipeline later if ever."
+    ],
+    "tags": ["pipelines", "codepipeline", "codebuild", "github actions", "ci cd"],
+    "topicId": "devops-cicd-auth"
+  },
+  {
+    "id": "map-bicep-cfn",
+    "domainId": "devops",
+    "azure": { "name": "ARM / Bicep", "blurb": "Declarative templates with modules and a friendly DSL." },
+    "aws": { "name": "CloudFormation", "blurb": "Declarative YAML/JSON stacks with change sets and drift detection." },
+    "equivalence": "close",
+    "summary": "The concepts line up — stacks are deployments, nested stacks are modules — but raw CloudFormation is noticeably more verbose than Bicep.",
+    "keyDifferences": [
+      "Change sets are CloudFormation's what-if, and rollback on failure is the default behaviour.",
+      "StackSets deploy the same stack across many accounts and regions, which ARM has no direct equivalent for.",
+      "Outputs and cross-stack references via Fn::ImportValue create hard coupling — exported values cannot be changed while imported."
+    ],
+    "gotchas": [
+      "A stack stuck in UPDATE_ROLLBACK_FAILED is a genuinely unpleasant state. Keep stacks small and focused to reduce the blast radius.",
+      "Resources created outside the stack are invisible to it; importing existing resources is possible but fiddly."
+    ],
+    "tags": ["bicep", "arm", "cloudformation", "iac", "templates"],
+    "topicId": "devops-iac"
+  },
+  {
+    "id": "map-bicep-cdk",
+    "domainId": "devops",
+    "azure": { "name": "Bicep (as the ergonomic choice)", "blurb": "Typed, concise, first-party IaC." },
+    "aws": { "name": "AWS CDK or Terraform", "blurb": "CDK synthesises CloudFormation from TypeScript/Python; Terraform is the multi-cloud standard." },
+    "equivalence": "close",
+    "summary": "Most teams that liked Bicep end up on CDK, because writing raw CloudFormation after Bicep feels like a step backwards.",
+    "keyDifferences": [
+      "CDK L2 constructs apply sensible defaults and generate the IAM policies for you, which is where most of the time saving is.",
+      "CDK still deploys through CloudFormation, so its failure modes and limits are CloudFormation's.",
+      "Terraform has its own state file and lifecycle, and is the pragmatic choice if you must manage both clouds."
+    ],
+    "gotchas": [
+      "CDK's generated resource names are unstable if you refactor construct trees, which can cause replacements. Set explicit logical ids for stateful resources."
+    ],
+    "tags": ["cdk", "terraform", "iac", "bicep", "typescript"],
+    "topicId": "devops-iac"
+  },
+  {
+    "id": "map-artifacts",
+    "domainId": "devops",
+    "azure": { "name": "Azure Artifacts", "blurb": "Private npm, NuGet, Maven feeds." },
+    "aws": { "name": "AWS CodeArtifact", "blurb": "Private package repositories with upstream proxying." },
+    "equivalence": "direct",
+    "summary": "Direct match, including upstream repositories that proxy and cache the public registries.",
+    "keyDifferences": [
+      "Authentication is a short-lived token from the AWS CLI, refreshed rather than stored.",
+      "Domains group repositories and share the underlying storage of duplicate assets."
+    ],
+    "gotchas": [
+      "Auth tokens expire (12 hours by default), so CI needs a login step in every run rather than a stored credential."
+    ],
+    "tags": ["artifacts", "codeartifact", "packages", "npm", "nuget"]
+  },
+  {
+    "id": "map-default-credential",
+    "domainId": "appdev",
+    "azure": { "name": "DefaultAzureCredential", "blurb": "Tries env vars, managed identity, Azure CLI, IDE sign-in in order." },
+    "aws": { "name": "Default credential provider chain", "blurb": "Env vars, shared config/credentials file, SSO cache, container/instance metadata." },
+    "equivalence": "direct",
+    "summary": "The same idea, and the reason local development and production can share one code path. Construct the client with no credentials and let the chain resolve.",
+    "keyDifferences": [
+      "The chain resolves profiles from ~/.aws/config and ~/.aws/credentials; AWS_PROFILE selects among them.",
+      "aws sso login populates a token cache that the chain reads, the closest analogue to az login.",
+      "Region resolves separately from credentials — AWS_REGION or the profile — and its absence is a distinct error."
+    ],
+    "gotchas": [
+      "Never pass access keys into an SDK constructor. If the code has a key in it, the chain has been bypassed and the deployment story is broken.",
+      "'Could not load credentials from any providers' almost always means no profile and no role, not a permissions problem."
+    ],
+    "tags": ["credentials", "defaultazurecredential", "provider chain", "sso", "profile"],
+    "topicId": "appdev-credentials-in-code"
+  },
+  {
+    "id": "map-sdk-style",
+    "domainId": "appdev",
+    "azure": { "name": "Azure SDK clients", "blurb": "One client object per service with methods on it." },
+    "aws": { "name": "AWS SDK for JavaScript v3 clients + commands", "blurb": "A client plus a Command object passed to client.send()." },
+    "equivalence": "close",
+    "summary": "The most visible daily difference in the code. v3's command pattern exists so bundlers can tree-shake, at the cost of more imports.",
+    "keyDifferences": [
+      "Every operation is `await client.send(new XxxCommand({...}))` rather than `await client.xxx({...})`.",
+      "Clients are per service and per region, and are cheap to keep as module-level singletons.",
+      "Paginators are provided as async iterables (paginateListObjectsV2), which is cleaner than manual continuation tokens.",
+      "The .NET, Python and Java SDKs keep a more conventional method-per-operation shape."
+    ],
+    "gotchas": [
+      "Creating a new client inside a Lambda handler on every invocation wastes the connection reuse the runtime gives you. Hoist it to module scope.",
+      "Errors carry a `name` (e.g. NoSuchKey, ConditionalCheckFailedException) rather than an HTTP-shaped exception hierarchy — match on that."
+    ],
+    "tags": ["sdk", "aws sdk v3", "command", "javascript", "typescript"],
+    "topicId": "appdev-sdk-idioms"
+  },
+  {
+    "id": "map-local-dev",
+    "domainId": "appdev",
+    "azure": { "name": "Azurite + Functions Core Tools", "blurb": "Local storage emulator and local function host." },
+    "aws": { "name": "LocalStack + AWS SAM CLI", "blurb": "Local AWS service emulation and local Lambda/API Gateway invocation." },
+    "equivalence": "close",
+    "summary": "Comparable, with a caveat: LocalStack is third party and its free tier covers a subset of services, where Azurite is first party.",
+    "keyDifferences": [
+      "sam local invoke and sam local start-api run Lambda handlers in Docker against real event shapes.",
+      "Many teams skip emulation entirely and develop against real resources in a sandbox account, which AWS's cheap-account model makes practical.",
+      "DynamoDB Local is a first-party, well-supported emulator and the exception to the rule."
+    ],
+    "gotchas": [
+      "Emulator behaviour diverges from the real service in exactly the areas that matter (IAM, consistency, throttling). Integration-test against real resources before release."
+    ],
+    "tags": ["local development", "localstack", "sam", "azurite", "dynamodb local"],
+    "topicId": "appdev-local-development"
+  },
+  {
+    "id": "map-app-settings",
+    "domainId": "appdev",
+    "azure": { "name": "App Service application settings", "blurb": "Key-value settings injected as environment variables, editable in the portal." },
+    "aws": { "name": "Lambda env vars / ECS task definition / Parameter Store", "blurb": "Environment variables are part of the immutable deployment artefact." },
+    "equivalence": "partial",
+    "summary": "The convenience of editing a setting in the portal and having the app restart does not exist. Configuration is either baked into a deployment or fetched at runtime.",
+    "keyDifferences": [
+      "Changing an ECS environment variable creates a new task definition revision and a new deployment.",
+      "Lambda environment variables can be changed in place, but that is a configuration change tracked in CloudTrail, not a portal setting.",
+      "Runtime-changeable configuration means reading from Parameter Store or AppConfig with caching."
+    ],
+    "gotchas": [
+      "Key Vault references in App Service settings ('@Microsoft.KeyVault(...)') have no direct equivalent. ECS can inject secrets from Secrets Manager or Parameter Store in the task definition; Lambda reads them in code."
+    ],
+    "tags": ["configuration", "app settings", "environment variables", "parameter store"],
+    "topicId": "security-secrets-and-config"
+  },
+  {
+    "id": "map-cost-management",
+    "domainId": "operations",
+    "azure": { "name": "Azure Cost Management", "blurb": "Cost analysis, budgets, and alerts by resource group." },
+    "aws": { "name": "AWS Cost Explorer + Budgets", "blurb": "Cost analysis by tag, account and service; budgets with alerts." },
+    "equivalence": "close",
+    "summary": "The functionality matches, but without resource groups the grouping dimension has to be tags or accounts — another reason tagging discipline is a day-one concern.",
+    "keyDifferences": [
+      "Cost allocation tags must be explicitly activated in the billing console before they appear in reports, and only apply from that point forward.",
+      "Cost and Usage Reports into S3 plus Athena is the standard way to answer detailed questions.",
+      "Per-account cost is the cleanest attribution, which is part of why multi-account estates are common."
+    ],
+    "gotchas": [
+      "Activating cost allocation tags is not retroactive. Do it in week one, not when the first big bill arrives."
+    ],
+    "tags": ["cost", "billing", "budgets", "tags", "finops"]
+  },
+  {
+    "id": "map-reservations",
+    "domainId": "operations",
+    "azure": { "name": "Reservations + Savings Plans", "blurb": "Commit to capacity or spend for a discount." },
+    "aws": { "name": "Reserved Instances + Savings Plans", "blurb": "The same two shapes, with Compute Savings Plans being the flexible one." },
+    "equivalence": "direct",
+    "summary": "Same economics. Compute Savings Plans are the usual recommendation because they apply across EC2, Fargate and Lambda regardless of family or region.",
+    "keyDifferences": [
+      "EC2 Instance Savings Plans discount more deeply but lock you to a family and region.",
+      "Reserved Instances still matter for RDS, ElastiCache, Redshift and OpenSearch."
+    ],
+    "gotchas": [
+      "Committing before the workload has stabilised on AWS is a common early mistake. Run at least one full billing cycle first."
+    ],
+    "tags": ["reservations", "savings plans", "reserved instances", "cost"]
+  },
+  {
+    "id": "map-advisor",
+    "domainId": "operations",
+    "azure": { "name": "Azure Advisor", "blurb": "Recommendations across cost, security, reliability, performance." },
+    "aws": { "name": "AWS Trusted Advisor", "blurb": "The same five pillars, with the full check set on Business support and above." },
+    "equivalence": "close",
+    "summary": "Comparable, with the important caveat that the complete check list is tied to your support plan.",
+    "keyDifferences": [
+      "Basic and Developer support get only a limited set of checks.",
+      "Well-Architected Tool is the deeper, review-based counterpart with no Azure equivalent in the same form."
+    ],
+    "gotchas": [],
+    "tags": ["advisor", "trusted advisor", "recommendations", "support"]
+  },
+  {
+    "id": "map-azure-migrate",
+    "domainId": "operations",
+    "azure": { "name": "Azure Migrate", "blurb": "Discovery, assessment and migration hub." },
+    "aws": { "name": "Migration Hub + Application Migration Service", "blurb": "Discovery and tracking, plus block-level server replication." },
+    "equivalence": "close",
+    "summary": "Same shape of tooling for lift-and-shift. MGN replicates continuously and cuts over with minutes of downtime, which is what makes rehosting feasible at scale.",
+    "keyDifferences": [
+      "MGN installs a replication agent on the source server, wherever it runs, including in Azure.",
+      "Migration Hub tracks progress across tools and provides the portfolio view.",
+      "Application Discovery Service builds the dependency map that drives wave planning."
+    ],
+    "gotchas": [
+      "Rehosting an Azure VM to EC2 works, but a VM that depended on managed identity, Azure DNS or a private endpoint will start failing on boot for reasons that have nothing to do with the disk image."
+    ],
+    "tags": ["azure migrate", "mgn", "migration hub", "rehost", "lift and shift"],
+    "topicId": "operations-migration-strategy"
+  },
+  {
+    "id": "map-automation",
+    "domainId": "operations",
+    "azure": { "name": "Azure Automation / Update Manager", "blurb": "Runbooks, scheduled tasks and patching." },
+    "aws": { "name": "AWS Systems Manager", "blurb": "Automation documents, Run Command, State Manager, Patch Manager." },
+    "equivalence": "close",
+    "summary": "Systems Manager is the single umbrella for fleet operations and absorbs several separate Azure capabilities.",
+    "keyDifferences": [
+      "Automation documents (SSM documents) are the runbook equivalent and are shareable across accounts.",
+      "Patch Manager uses patch baselines and maintenance windows, mapping neatly onto Update Manager.",
+      "Run Command executes on instances without SSH, audited through CloudTrail."
+    ],
+    "gotchas": [
+      "Everything here depends on the SSM agent being installed, running, and having an instance role plus network path to the SSM endpoints."
+    ],
+    "tags": ["automation", "systems manager", "ssm", "patching", "runbooks"]
+  },
+  {
+    "id": "map-resource-graph",
+    "domainId": "operations",
+    "azure": { "name": "Azure Resource Graph", "blurb": "KQL queries across every resource in the tenant." },
+    "aws": { "name": "AWS Resource Explorer / Config advanced queries", "blurb": "Cross-region search, or SQL-like queries over recorded configuration." },
+    "equivalence": "partial",
+    "summary": "Nothing matches Resource Graph's speed and reach out of the box. Resource Explorer must be enabled, and Config advanced queries need Config recording turned on.",
+    "keyDifferences": [
+      "Resource Explorer indexes resources for search across regions once enabled per account.",
+      "AWS Config advanced queries run SQL over configuration items and support aggregation across an organisation.",
+      "Config recording has an ongoing cost proportional to how much changes."
+    ],
+    "gotchas": [
+      "Neither is on by default. A brand-new account has no cross-region inventory capability at all until you enable one of them."
+    ],
+    "tags": ["resource graph", "resource explorer", "config", "inventory"]
+  }
+]

@@ -1,0 +1,113 @@
+{
+  "id": "networking-security-groups",
+  "domainId": "networking",
+  "title": "NSGs become two different things",
+  "subtitle": "Stateful security groups, stateless NACLs, and why your connection hangs",
+  "difficulty": "intermediate",
+  "readingMinutes": 9,
+  "tags": ["nsg", "security group", "nacl", "troubleshooting", "ephemeral ports"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "An NSG does two jobs: it allows and denies traffic, with priorities, at either the subnet or the NIC. AWS splits those into two objects with different semantics, and the split is the source of most early connectivity confusion.",
+        "The short version: use security groups for everything, and leave network ACLs alone unless you have a specific reason."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "The two objects",
+      "azureTitle": "Security group (use this)",
+      "awsTitle": "Network ACL (rarely)",
+      "azure": [
+        "Attached to an ENI — instance, task, endpoint, RDS",
+        "Stateful: allow inbound, the reply goes out automatically",
+        "Allow rules only — no deny, no priority",
+        "Rules are unioned across all attached groups",
+        "Source can be another security group, not just a CIDR",
+        "Default: deny all inbound, allow all outbound"
+      ],
+      "aws": [
+        "Attached to a subnet",
+        "Stateless: inbound and outbound evaluated independently",
+        "Allow and deny, evaluated in rule-number order",
+        "One NACL per subnet",
+        "Source is a CIDR only",
+        "Default NACL: allow everything both ways"
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "Why your connection opens and then hangs",
+      "body": [
+        "You wrote a NACL rule allowing inbound TCP 443. The TLS handshake starts and then stops.",
+        "NACLs are stateless. The server's reply is *outbound* traffic to the client's ephemeral source port — typically somewhere in 1024–65535 — and nothing allows it. The connection dies mid-flight.",
+        "Every inbound NACL rule needs a matching outbound rule for the ephemeral port range, and vice versa. This is exactly the class of bug that makes NACLs not worth using for ordinary access control. Security groups, being stateful, have no such problem."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "The feature Azure does not have",
+      "body": [
+        "A security group rule can name another security group as its source. `sg-database` allows port 5432 from `sg-app`, and that is the whole rule — no CIDR, no IP addresses, no updates when instances come and go.",
+        "This is genuinely better than IP-range rules and it is the idiomatic AWS pattern. Build one security group per tier and reference them by name. The result is a self-documenting network policy that survives autoscaling, and it removes the temptation to write `10.0.0.0/8` because you cannot predict the addresses."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Tiered security groups",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Referencing groups, not addresses",
+          "code": "SG_ALB=$(aws ec2 create-security-group --group-name alb \\\n  --description \"Public load balancer\" --vpc-id $VPC \\\n  --query GroupId --output text)\nSG_APP=$(aws ec2 create-security-group --group-name app \\\n  --description \"Application tasks\" --vpc-id $VPC \\\n  --query GroupId --output text)\nSG_DB=$(aws ec2 create-security-group --group-name db \\\n  --description \"Database\" --vpc-id $VPC \\\n  --query GroupId --output text)\n\n# Internet -> ALB\naws ec2 authorize-security-group-ingress --group-id $SG_ALB \\\n  --protocol tcp --port 443 --cidr 0.0.0.0/0\n\n# ALB -> app, by group reference. No IPs anywhere.\naws ec2 authorize-security-group-ingress --group-id $SG_APP \\\n  --protocol tcp --port 8080 --source-group $SG_ALB\n\n# app -> database, same idea\naws ec2 authorize-security-group-ingress --group-id $SG_DB \\\n  --protocol tcp --port 5432 --source-group $SG_APP"
+        },
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "The Azure equivalent, for contrast",
+          "code": "az network nsg rule create -g rg-net --nsg-name nsg-app \\\n  --name allow-lb --priority 100 \\\n  --source-address-prefixes 10.0.1.0/24 \\\n  --destination-port-ranges 8080 --access Allow --protocol Tcp\n\n# Application security groups get closer to group references,\n# but only within a single VNet."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Debugging 'it cannot connect', in order",
+      "columns": ["Check", "Command or place to look", "Common finding"],
+      "rows": [
+        ["Is there a route?", "Route table for the source subnet", "No 0.0.0.0/0, or the wrong target"],
+        ["Does the security group allow it outbound?", "Source SG egress rules", "Egress was narrowed and the new port was missed"],
+        ["Does the destination allow it inbound?", "Destination SG ingress rules", "Rule references the wrong group or an old CIDR"],
+        ["Is a NACL in the way?", "Subnet NACL, both directions", "Inbound allowed, ephemeral range not allowed outbound"],
+        ["Does DNS resolve to what you expect?", "dig / Resolve-DnsName from the source", "Private hosted zone not associated with this VPC"],
+        ["Is it actually listening?", "ss -lntp on the host", "Bound to 127.0.0.1 rather than 0.0.0.0"],
+        ["What does the network say?", "VPC Reachability Analyzer", "Names the exact component blocking the path"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Use Reachability Analyzer before reading rules",
+      "body": [
+        "VPC Reachability Analyzer takes a source and a destination and tells you whether traffic can flow — and if not, which route table, security group or NACL rule stopped it.",
+        "It is faster and more reliable than reading configuration by eye, and it works without sending any packets. Make it the first tool you reach for rather than the last."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        { "id": "sg-first", "text": "Access control expressed in security groups; NACLs left at their defaults" },
+        { "id": "refs", "text": "Rules reference other security groups rather than CIDR ranges where possible" },
+        { "id": "tiers", "text": "One security group per tier, named for its role" },
+        { "id": "egress", "text": "Default allow-all egress narrowed deliberately, with the consequences understood" },
+        { "id": "nacl-pairs", "text": "Any custom NACL rule has its matching return-path rule for ephemeral ports" },
+        { "id": "flowlogs", "text": "VPC Flow Logs on, so rejected traffic is visible" }
+      ]
+    }
+  ],
+  "related": ["networking-vnet-to-vpc", "foundations-regions-and-zones"]
+}

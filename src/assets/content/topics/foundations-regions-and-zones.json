@@ -1,0 +1,95 @@
+{
+  "id": "foundations-regions-and-zones",
+  "domainId": "foundations",
+  "title": "Regions, availability zones and why they matter more here",
+  "subtitle": "AZ-scoped subnets, regional endpoints, and the cost of crossing a boundary",
+  "difficulty": "beginner",
+  "readingMinutes": 7,
+  "tags": ["region", "availability zone", "resilience", "latency"],
+  "order": 3,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Azure and AWS use the same two words for the same two things, which makes this feel like a topic you can skip. It is not, because on AWS the availability zone is a structural part of the design rather than an optional resilience feature you enable later.",
+        "The concrete consequence: a subnet belongs to exactly one availability zone. Not to a region, not to a set of zones. One. Every multi-AZ design is therefore a multi-subnet design, and services that require high availability — an Application Load Balancer, an RDS Multi-AZ instance — will refuse a configuration that only gives them one."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "The same words, different weight",
+      "azureTitle": "Azure",
+      "awsTitle": "AWS",
+      "azure": [
+        "A VNet subnet spans the whole region",
+        "Zone redundancy is a property you enable on a service",
+        "Many services are regional and zone-agnostic by default",
+        "Zone numbers (1, 2, 3) are consistent within a subscription",
+        "Cross-zone traffic within a region is generally not billed separately"
+      ],
+      "aws": [
+        "A subnet lives in exactly one AZ; multi-AZ means several subnets",
+        "Zone spread is something you architect, not a checkbox",
+        "EBS volumes, subnets and many resources are AZ-scoped",
+        "AZ names (us-east-1a) are randomised per account — use AZ IDs to compare",
+        "Cross-AZ data transfer is billed in both directions"
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "us-east-1a is not the same place for you and your colleague",
+      "body": [
+        "AWS shuffles the mapping of AZ names to physical zones per account, so that customers do not all pile into 'a'. Your us-east-1a and another account's us-east-1a are probably different data centres.",
+        "When it matters — sharing subnets across accounts, or comparing capacity — use the AZ ID (use1-az1), which is stable across accounts. `aws ec2 describe-availability-zones` shows both."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Regional endpoints are everywhere",
+      "body": [
+        "Almost every AWS API call goes to a regional endpoint, and the SDK client carries the region as construction-time configuration. This is why 'you must specify a region' is a distinct, common error that has nothing to do with credentials.",
+        "A handful of services feel global but are not. IAM, Route 53, CloudFront and Organizations have a home region — usually us-east-1 — and some of their APIs only work there. The most-hit example: an ACM certificate used by CloudFront must be requested in us-east-1 regardless of where the origin lives."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Setting region in the three places it matters",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "CLI / environment",
+          "code": "# In the profile (preferred)\naws configure set region eu-west-1 --profile dev\n\n# Or per shell\nexport AWS_REGION=eu-west-1\n\n# See the real physical zone IDs behind the names\naws ec2 describe-availability-zones \\\n  --query 'AvailabilityZones[].{Name:ZoneName,Id:ZoneId}' \\\n  --output table"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "SDK client",
+          "code": "import { S3Client } from '@aws-sdk/client-s3';\n\n// Omit region and the chain reads AWS_REGION or the active profile.\n// Pass it explicitly when the resource is pinned somewhere specific.\nconst s3 = new S3Client({ region: process.env.AWS_REGION ?? 'eu-west-1' });\n\n// CloudFront-related APIs and ACM certificates for CloudFront: us-east-1 only.\nconst acm = new ACMClient({ region: 'us-east-1' });"
+        }
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Data transfer has a shape",
+      "body": [
+        "Azure developers rarely think about intra-region traffic cost. On AWS it is worth a moment's thought, because the pricing model makes some architectures quietly expensive.",
+        "Traffic between AZs is billed in both directions. Traffic out through a NAT gateway is billed per gigabyte processed on top of the hourly charge. Traffic to the internet is billed. Traffic to S3 or DynamoDB through a gateway VPC endpoint is not — which is why adding those endpoints is usually the cheapest optimisation available to a new AWS estate.",
+        "None of this means you should co-locate everything in one AZ. It means chatty components belong close together, and bulk data paths deserve a look at which boundary they cross."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Design checks",
+      "items": [
+        { "id": "azs", "text": "At least two AZs for anything that must stay up; three where the service supports it" },
+        { "id": "subnets", "text": "Subnets planned per AZ, public and private, with room to grow" },
+        { "id": "azid", "text": "Using AZ IDs, not AZ names, wherever accounts are compared" },
+        { "id": "useast1", "text": "Aware of which resources must live in us-east-1 (CloudFront certs, some global APIs)" },
+        { "id": "endpoints", "text": "Gateway endpoints for S3 and DynamoDB added to private subnet route tables" }
+      ]
+    }
+  ],
+  "related": ["networking-vnet-to-vpc", "operations-cost-model", "foundations-first-week"]
+}

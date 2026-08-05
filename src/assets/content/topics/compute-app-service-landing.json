@@ -1,0 +1,121 @@
+{
+  "id": "compute-app-service-landing",
+  "domainId": "compute",
+  "title": "Where does an App Service app land?",
+  "subtitle": "Choosing between App Runner, Elastic Beanstalk, ECS Fargate and Amplify",
+  "difficulty": "intermediate",
+  "readingMinutes": 12,
+  "tags": ["app service", "app runner", "beanstalk", "fargate", "paas", "decision"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "There is no App Service on AWS. That sentence causes more rework than any other single fact in a migration, because the natural response is to pick whichever option the first search result mentions and discover its limits three sprints later.",
+        "App Service bundles a lot: managed HTTPS with a free certificate, deployment slots, autoscaling, a build system that understands your language, application settings editable in the portal, and integrated logs. AWS unbundles all of it. The question is not 'what is App Service called here' but 'which of these four hosts gives me the parts I actually use, at a complexity I want to own'."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "The four realistic targets",
+      "columns": ["Option", "Best when", "You give up", "You take on"],
+      "rows": [
+        ["AWS App Runner", "A stateless HTTP service in a container or a supported runtime, no unusual networking", "Sidecars, fine-grained networking, non-HTTP protocols", "Very little — it is the closest thing to App Service"],
+        ["Elastic Beanstalk", "Classic zip-deploy apps you want to move with minimal change", "The illusion of no servers — EC2 instances are yours", "Platform version upgrades, instance patching"],
+        ["ECS on Fargate", "Anything with real requirements: sidecars, VPC control, multiple containers", "Simplicity", "Task definitions, a load balancer, a deployment pipeline"],
+        ["AWS Amplify Hosting", "A static site or SPA with a separate API", "Server-rendered stateful backends", "Almost nothing; branch previews included"]
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "How to actually choose",
+      "body": [
+        "Work down this list and stop at the first honest yes.",
+        "**Is it a static site or SPA?** Amplify Hosting, or S3 plus CloudFront if you want control and lower cost. Do not put a static site on a container platform.",
+        "**Is it an HTTP service with no special networking, no sidecar, and no long-running background work?** App Runner. It gives you a URL, TLS, autoscaling and scale-to-near-zero for the least configuration of anything on AWS.",
+        "**Does it need VPC access to a private database, a sidecar, more than one container, or non-HTTP traffic?** ECS on Fargate. This is where most production workloads end up, and it is worth going here directly if you can see those requirements coming.",
+        "**Is it a legacy app you want to move without touching, deployed as a zip today?** Elastic Beanstalk will accept it with the least code change — but understand that you now own EC2 instances, and that Beanstalk is a wrapper around resources you can see and must patch.",
+        "**Is it already Kubernetes?** EKS, and skip this page."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Deployment slots do not exist",
+      "body": [
+        "Slot swap is an App Service feature with no AWS host-level equivalent. Blue/green becomes a property of your deployment tooling instead:",
+        "On **ECS**, the deployment configuration handles rolling updates; CodeDeploy adds true blue/green with a test listener and automatic rollback on alarm.",
+        "On **App Runner**, deployments are rolling with health-check gating — simpler, but no manual 'warm it up then swap'.",
+        "On **Lambda**, aliases with weighted routing give you canary releases, which is arguably better than slots.",
+        "The warm-up behaviour teams relied on from slot swaps usually needs replacing with a proper readiness check and a load balancer health check path."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "What App Service gave you, and where it now comes from",
+      "azureTitle": "App Service feature",
+      "awsTitle": "AWS replacement",
+      "azure": [
+        "Free managed HTTPS certificate",
+        "Application settings editable in the portal",
+        "Key Vault references in settings",
+        "Deployment slots with swap",
+        "Built-in autoscale rules",
+        "Log stream in the portal",
+        "Always On / warm-up",
+        "VNet integration"
+      ],
+      "aws": [
+        "ACM certificate on the ALB or App Runner — free, auto-renewed",
+        "Task definition env vars, or Parameter Store read at runtime",
+        "ECS `secrets` block injecting from Secrets Manager / Parameter Store",
+        "CodeDeploy blue/green, or Lambda aliases",
+        "Application Auto Scaling target tracking on ECS service or App Runner",
+        "CloudWatch Logs — set a retention policy",
+        "Health check path plus minimum task count",
+        "Fargate tasks run in your subnets natively"
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "A minimal ECS Fargate service, for scale",
+      "note": "This is what the 'more control' option actually costs you in configuration. Compare it against App Runner's handful of fields when deciding.",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Task definition (the essential parts)",
+          "code": "{\n  \"family\": \"payments-api\",\n  \"networkMode\": \"awsvpc\",\n  \"requiresCompatibilities\": [\"FARGATE\"],\n  \"cpu\": \"512\",\n  \"memory\": \"1024\",\n  \"executionRoleArn\": \"arn:aws:iam::123456789012:role/payments-exec\",\n  \"taskRoleArn\": \"arn:aws:iam::123456789012:role/payments-task\",\n  \"containerDefinitions\": [\n    {\n      \"name\": \"api\",\n      \"image\": \"123456789012.dkr.ecr.eu-west-1.amazonaws.com/payments:1.4.2\",\n      \"portMappings\": [{ \"containerPort\": 8080, \"protocol\": \"tcp\" }],\n      \"environment\": [\n        { \"name\": \"ASPNETCORE_ENVIRONMENT\", \"value\": \"Production\" }\n      ],\n      \"secrets\": [\n        {\n          \"name\": \"ConnectionStrings__Default\",\n          \"valueFrom\": \"arn:aws:secretsmanager:eu-west-1:123456789012:secret:prod/db-AbC123\"\n        }\n      ],\n      \"logConfiguration\": {\n        \"logDriver\": \"awslogs\",\n        \"options\": {\n          \"awslogs-group\": \"/ecs/payments-api\",\n          \"awslogs-region\": \"eu-west-1\",\n          \"awslogs-stream-prefix\": \"ecs\"\n        }\n      }\n    }\n  ]\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "yaml",
+          "label": "App Runner, for contrast",
+          "code": "# apprunner.yaml — this is most of the configuration there is\nversion: 1.0\nruntime: nodejs18\nbuild:\n  commands:\n    build:\n      - npm ci\n      - npm run build\nrun:\n  command: node dist/server.js\n  network:\n    port: 8080\n  env:\n    - name: NODE_ENV\n      value: production"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "The `secrets` block is the App Service Key Vault reference",
+      "body": [
+        "In an ECS task definition, `secrets` (as opposed to `environment`) pulls the value from Secrets Manager or Parameter Store at task start and injects it as an environment variable. The container never sees an ARN, and the value never appears in the task definition.",
+        "This is the closest analogue to `@Microsoft.KeyVault(...)` in App Service settings, and it is the right default — reaching for the SDK inside your code to fetch a startup secret is more work for no benefit."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Before committing to a target",
+      "items": [
+        { "id": "vpc", "text": "Confirmed whether the app needs private VPC access to a database or cache" },
+        { "id": "protocol", "text": "Confirmed the app is HTTP-only, or noted what else it needs" },
+        { "id": "background", "text": "Identified WebJobs / background workers — these usually become separate ECS services or Lambdas" },
+        { "id": "slots", "text": "Decided what replaces deployment slots and whether rollback is automatic" },
+        { "id": "config", "text": "Decided where configuration lives and whether it must be changeable without a deploy" },
+        { "id": "certs", "text": "ACM certificate requested in the right region for the chosen front door" }
+      ]
+    }
+  ],
+  "related": ["compute-functions-to-lambda", "networking-vnet-to-vpc", "security-secrets-and-config"]
+}

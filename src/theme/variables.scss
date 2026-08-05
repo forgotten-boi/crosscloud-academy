@@ -1,0 +1,109 @@
+// Theme for the Azure -> AWS guide.
+//
+// Two brand accents carry a lot of meaning in this app: content is constantly
+// showing "this on Azure" against "that on AWS", so those two colours are
+// defined once here and used by every comparison surface.
+
+:root {
+  --ion-color-primary: #0b6bcb;
+  --ion-color-primary-rgb: 11, 107, 203;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #0a5eb3;
+  --ion-color-primary-tint: #237ad0;
+
+  --ion-color-secondary: #5b5bd6;
+  --ion-color-secondary-rgb: 91, 91, 214;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-contrast-rgb: 255, 255, 255;
+  --ion-color-secondary-shade: #5050bc;
+  --ion-color-secondary-tint: #6b6bda;
+
+  --ion-color-tertiary: #7c4dbd;
+  --ion-color-tertiary-rgb: 124, 77, 189;
+  --ion-color-tertiary-contrast: #ffffff;
+  --ion-color-tertiary-contrast-rgb: 255, 255, 255;
+  --ion-color-tertiary-shade: #6d44a6;
+  --ion-color-tertiary-tint: #895fc4;
+
+  --ion-color-success: #12805c;
+  --ion-color-success-rgb: 18, 128, 92;
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-success-contrast-rgb: 255, 255, 255;
+  --ion-color-success-shade: #107151;
+  --ion-color-success-tint: #2a8d6c;
+
+  --ion-color-warning: #b06000;
+  --ion-color-warning-rgb: 176, 96, 0;
+  --ion-color-warning-contrast: #ffffff;
+  --ion-color-warning-contrast-rgb: 255, 255, 255;
+  --ion-color-warning-shade: #9b5400;
+  --ion-color-warning-tint: #b8701a;
+
+  --ion-color-danger: #c02626;
+  --ion-color-danger-rgb: 192, 38, 38;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #a92121;
+  --ion-color-danger-tint: #c63c3c;
+
+  // The two clouds. Used for the comparison columns, code sample tabs and
+  // service badges throughout.
+  --a2a-azure: #0b6bcb;
+  --a2a-azure-soft: rgba(11, 107, 203, 0.1);
+  --a2a-azure-border: rgba(11, 107, 203, 0.35);
+  --a2a-aws: #d97706;
+  --a2a-aws-soft: rgba(217, 119, 6, 0.12);
+  --a2a-aws-border: rgba(217, 119, 6, 0.4);
+
+  // Equivalence strength — how faithfully AWS replaces the Azure service.
+  --a2a-direct: #12805c;
+  --a2a-close: #0b6bcb;
+  --a2a-partial: #b06000;
+  --a2a-none: #c02626;
+
+  --a2a-code-bg: #1e2430;
+  --a2a-code-fg: #e6edf3;
+
+  --a2a-radius: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ion-color-primary: #63a4f0;
+    --ion-color-primary-rgb: 99, 164, 240;
+    --ion-color-primary-contrast: #0b1220;
+    --ion-color-primary-contrast-rgb: 11, 18, 32;
+    --ion-color-primary-shade: #5790d3;
+    --ion-color-primary-tint: #73acf2;
+
+    --ion-color-success: #4ec9a0;
+    --ion-color-success-rgb: 78, 201, 160;
+    --ion-color-success-contrast: #0b1220;
+    --ion-color-success-contrast-rgb: 11, 18, 32;
+
+    --ion-color-warning: #e0a24a;
+    --ion-color-warning-rgb: 224, 162, 74;
+    --ion-color-warning-contrast: #0b1220;
+    --ion-color-warning-contrast-rgb: 11, 18, 32;
+
+    --ion-color-danger: #f0736c;
+    --ion-color-danger-rgb: 240, 115, 108;
+    --ion-color-danger-contrast: #0b1220;
+    --ion-color-danger-contrast-rgb: 11, 18, 32;
+
+    --a2a-azure: #63a4f0;
+    --a2a-azure-soft: rgba(99, 164, 240, 0.14);
+    --a2a-azure-border: rgba(99, 164, 240, 0.4);
+    --a2a-aws: #f0a04b;
+    --a2a-aws-soft: rgba(240, 160, 75, 0.14);
+    --a2a-aws-border: rgba(240, 160, 75, 0.42);
+
+    --a2a-direct: #4ec9a0;
+    --a2a-close: #63a4f0;
+    --a2a-partial: #e0a24a;
+    --a2a-none: #f0736c;
+
+    --a2a-code-bg: #11161f;
+  }
+}

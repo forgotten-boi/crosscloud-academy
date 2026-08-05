@@ -1,0 +1,7 @@
+{
+  "name": "Azure to AWS Guide",
+  "integrations": {
+    "capacitor": {}
+  },
+  "type": "angular-standalone"
+}

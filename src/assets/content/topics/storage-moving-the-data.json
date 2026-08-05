@@ -1,0 +1,114 @@
+{
+  "id": "storage-moving-the-data",
+  "domainId": "storage",
+  "title": "Actually moving the bytes",
+  "subtitle": "Bulk transfer options and how to verify nothing was lost",
+  "difficulty": "intermediate",
+  "readingMinutes": 8,
+  "tags": ["datasync", "azcopy", "transfer", "verification", "egress"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Rewriting the code is the interesting part. Moving several terabytes of existing objects is the part that takes calendar time, and it is worth planning rather than improvising with a script.",
+        "Two constraints shape every option: Azure charges egress on the way out, and the transfer has to be verifiable. 'It seemed to finish' is not a migration sign-off."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Choosing a transfer method",
+      "columns": ["Method", "Good for", "Watch out for"],
+      "rows": [
+        ["AWS DataSync", "Large, ongoing or scheduled transfers with built-in verification", "Runs an agent; costs per GB transferred"],
+        ["azcopy + aws s3 cp via an intermediate host", "One-off transfers where you already have a VM", "You own the retry logic, parallelism and verification"],
+        ["rclone", "Ad-hoc, cross-cloud, good parallelism, checksum support", "Third-party tool — check it is acceptable to your governance"],
+        ["S3 Batch Operations", "Transformations after the data is already in S3", "Not a cross-cloud transfer tool"],
+        ["AWS Snowball", "Very large datasets where the network is the bottleneck", "Physical logistics and lead time"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Egress is charged on the way out of Azure",
+      "body": [
+        "Moving 50 TB out of Azure Blob Storage is a billable event, and it is not trivial. Get a number before the migration plan is signed off rather than after.",
+        "Two things reduce it: transfer only what is actually needed (archives from four years ago may belong in Glacier Deep Archive, or may not need to move at all), and check whether your enterprise agreement includes any data transfer allowance.",
+        "This page deliberately quotes no prices — check current rates with both providers, since this is exactly the number that goes stale."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "A workable manual transfer",
+      "note": "Run this from a VM in the source region to avoid a round trip through a laptop. Parallelism and checksums are the parts to get right.",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "rclone, with verification",
+          "code": "# Configure both remotes once: rclone config\n#   azure: type=azureblob, use managed identity or a SAS\n#   aws:   type=s3, env_auth=true\n\nrclone copy azure:uploads aws:my-app-uploads \\\n  --transfers 32 \\\n  --checkers 16 \\\n  --s3-chunk-size 32M \\\n  --log-file transfer.log \\\n  --stats 30s\n\n# Verify: compares sizes and hashes where both sides expose one\nrclone check azure:uploads aws:my-app-uploads --one-way\n\n# Object counts as a coarse sanity check\nrclone size azure:uploads\nrclone size aws:my-app-uploads"
+        },
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Once the data is in S3",
+          "code": "# Count and total size straight from S3\naws s3 ls s3://my-app-uploads/ --recursive --summarize | tail -3\n\n# Cheaper for large buckets: read S3 Inventory (a daily manifest)\n# rather than listing millions of objects repeatedly.\n\n# Spot-check a specific object's integrity\naws s3api head-object \\\n  --bucket my-app-uploads \\\n  --key customers/42/avatar.png \\\n  --query '{Size:ContentLength,ETag:ETag,Type:ContentType}'"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "ETag is not always MD5",
+      "body": [
+        "For a single-part upload, an S3 object's ETag is the MD5 of the content, and comparing it against an Azure Content-MD5 works.",
+        "For a multipart upload — which any large file will be — the ETag is a hash of the part hashes with a `-N` suffix, and comparing it to a whole-file MD5 will always fail.",
+        "Use S3's additional checksum algorithms (`--checksum-algorithm SHA256` on upload) if you need end-to-end verification, or rely on the transfer tool's own check rather than hand-comparing ETags."
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "A cutover that can be reversed",
+      "steps": [
+        {
+          "title": "Bulk copy while the old system is still live",
+          "detail": "Most of the data is historical and immutable. Copy it days or weeks ahead, with no downtime and no urgency."
+        },
+        {
+          "title": "Dual-write new objects",
+          "detail": "Change the application to write to both Blob Storage and S3 while continuing to read from Blob. Now the gap between the two systems stops growing."
+        },
+        {
+          "title": "Run a delta sync",
+          "detail": "Re-run the copy for anything created or modified since the bulk pass. With dual-write in place, this should be a small set."
+        },
+        {
+          "title": "Switch reads to S3",
+          "detail": "This is the reversible moment. Keep dual-write on. If something is wrong, switch reads back — no data has been lost."
+        },
+        {
+          "title": "Soak, then stop writing to Azure",
+          "detail": "Give it long enough to cover your slowest access pattern — monthly reports, quarterly exports. Only then turn off the dual write."
+        },
+        {
+          "title": "Keep the source read-only for a defined period",
+          "detail": "Do not delete the Azure data on cutover day. Set the container read-only and diarise the deletion."
+        }
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Transfer checklist",
+      "items": [
+        { "id": "inventory", "text": "Object count and total size measured on the source before starting" },
+        { "id": "egress", "text": "Egress cost estimated and approved" },
+        { "id": "scope", "text": "Data that does not need to move identified and excluded" },
+        { "id": "class", "text": "Target storage class decided per prefix — not everything belongs in Standard" },
+        { "id": "verify", "text": "Verification method chosen that does not naively compare multipart ETags" },
+        { "id": "dualwrite", "text": "Dual-write implemented so cutover is reversible" },
+        { "id": "retain", "text": "Source retention period agreed and diarised" }
+      ]
+    }
+  ],
+  "related": ["storage-blob-to-s3", "operations-migration-strategy"]
+}

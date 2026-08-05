@@ -1,0 +1,126 @@
+{
+  "id": "compute-kubernetes",
+  "domainId": "compute",
+  "title": "AKS to EKS",
+  "subtitle": "Same Kubernetes, different identity, networking and node management",
+  "difficulty": "advanced",
+  "readingMinutes": 11,
+  "tags": ["aks", "eks", "kubernetes", "irsa", "cni", "karpenter"],
+  "order": 4,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Your Deployments, Services and ConfigMaps move unchanged. Kubernetes is the portability layer and it does its job. What does not move is everything that touches the cloud underneath: how pods get credentials, how they get IP addresses, how Ingress becomes a load balancer, and how nodes appear.",
+        "Budget the migration around those four, not around the manifests."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "The four things that change",
+      "columns": ["Concern", "AKS", "EKS"],
+      "rows": [
+        ["Pod identity", "Workload identity — a service account annotated with a client id", "EKS Pod Identity (newer, simpler) or IRSA — a service account annotated with a role ARN"],
+        ["Pod networking", "Azure CNI or kubenet", "AWS VPC CNI — pods get real VPC IPs from the subnet"],
+        ["Ingress", "Application Gateway Ingress Controller or NGINX", "AWS Load Balancer Controller, which must be installed"],
+        ["Nodes", "Node pools", "Managed node groups, self-managed nodes, Karpenter, or Fargate profiles"]
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Pod identity, side by side",
+      "note": "Both annotate a ServiceAccount. The difference is what the annotation points at, and what backs it.",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "yaml",
+          "label": "AKS workload identity",
+          "code": "apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: payments\n  namespace: prod\n  annotations:\n    azure.workload.identity/client-id: \"00000000-0000-0000-0000-000000000000\"\n---\napiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    metadata:\n      labels:\n        azure.workload.identity/use: \"true\"\n    spec:\n      serviceAccountName: payments"
+        },
+        {
+          "cloud": "aws",
+          "language": "yaml",
+          "label": "EKS — IRSA",
+          "code": "apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: payments\n  namespace: prod\n  annotations:\n    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/payments-pod-role\n---\napiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    spec:\n      serviceAccountName: payments\n      # No pod label needed; the webhook injects the token and env vars."
+        },
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "EKS Pod Identity — the simpler alternative",
+          "code": "# No OIDC provider to create, no trust policy conditions to get right.\n# Install the add-on once, then associate role to service account:\naws eks create-pod-identity-association \\\n  --cluster-name prod \\\n  --namespace prod \\\n  --service-account payments \\\n  --role-arn arn:aws:iam::123456789012:role/payments-pod-role\n\n# The role's trust policy just allows pods.eks.amazonaws.com."
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Prefer Pod Identity for new clusters",
+      "body": [
+        "IRSA works and is well understood, but it requires an OIDC provider per cluster and a trust policy with a `sub` condition that has to be exactly right — a fiddly, error-prone document.",
+        "EKS Pod Identity replaces all of that with an API call and a simple trust policy. If you are standing up a new cluster, start there. IRSA remains the answer for cross-account role assumption."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The VPC CNI will eat your subnet",
+      "body": [
+        "The AWS VPC CNI gives every pod a real IP from the subnet it runs in. That is excellent for network policy and observability — security groups apply to pods, and traffic is visible in flow logs.",
+        "It also means a cluster running a few hundred pods consumes a few hundred VPC IP addresses, and each node pre-allocates a block. A /24 subnet that felt generous for VMs runs out fast.",
+        "Plan pod subnets as /19 or larger, or enable prefix delegation to make allocation denser. Discovering this after the cluster is in production means renumbering, which is not a small task."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Ingress does not work until you install something",
+      "body": [
+        "On AKS you may have relied on the Application Gateway Ingress Controller or an NGINX chart. On EKS, an Ingress object does nothing at all until the AWS Load Balancer Controller is installed — there is no default.",
+        "Once installed, an Ingress with `ingressClassName: alb` provisions an Application Load Balancer, and a Service of type LoadBalancer with the right annotations provisions a Network Load Balancer. Both need subnets tagged so the controller can discover them (`kubernetes.io/role/elb` for public, `kubernetes.io/role/internal-elb` for private) — a missing tag is the usual reason a load balancer is never created and the events log says nothing helpful."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Cluster access and the first ten minutes",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Connecting and checking",
+          "code": "# The equivalent of `az aks get-credentials`\naws eks update-kubeconfig --name prod --region eu-west-1\n\n# Authentication is IAM-based; this shows which identity kubectl uses\naws sts get-caller-identity\n\n# Add-ons are managed objects, not just charts you installed\naws eks list-addons --cluster-name prod\n\n# Check the CNI is not starving for IPs\nkubectl get pods -n kube-system -l k8s-app=aws-node\nkubectl describe node <node> | grep -A5 Allocatable"
+        }
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Nodes: node groups, Karpenter, or none",
+      "body": [
+        "Managed node groups are the direct equivalent of AKS node pools and the safe default. Karpenter is the option worth knowing about: it provisions right-sized nodes on demand based on pending pods rather than scaling fixed groups, and typically both bin-packs better and responds faster than the Cluster Autoscaler. Many EKS estates run Karpenter for everything except a small managed group for system workloads.",
+        "Fargate profiles let pods run with no nodes at all, which suits bursty or isolated workloads. The constraints are real — no DaemonSets, no privileged pods, limited volume types — so it tends to serve specific namespaces rather than whole clusters."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "The control plane is not free",
+      "body": [
+        "AKS's control plane has no charge on the free tier. EKS bills per cluster per hour.",
+        "This inverts the economics of 'a cluster per team' or 'a cluster per environment'. Estates that ran a dozen small AKS clusters usually consolidate on EKS into fewer clusters with stronger namespace and network policy separation. Decide this before creating the clusters, not after the first bill."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Migration checklist",
+      "items": [
+        { "id": "identity", "text": "Pod identity strategy chosen — Pod Identity for new work, IRSA where cross-account is needed" },
+        { "id": "cidr", "text": "Subnet sizing recalculated for pod IPs, or prefix delegation enabled" },
+        { "id": "lbc", "text": "AWS Load Balancer Controller installed and subnets tagged for discovery" },
+        { "id": "storage", "text": "StorageClass switched to EBS CSI or EFS CSI; the driver add-on installed" },
+        { "id": "secrets", "text": "Secrets strategy decided — external-secrets, the Secrets Store CSI driver, or SDK reads" },
+        { "id": "nodes", "text": "Node strategy decided: managed node groups, Karpenter, or Fargate profiles" },
+        { "id": "clusters", "text": "Cluster count reconsidered given the per-cluster control plane charge" },
+        { "id": "observability", "text": "Container Insights or an ADOT collector configured for metrics and logs" }
+      ]
+    }
+  ],
+  "related": ["compute-app-service-landing", "networking-vnet-to-vpc", "identity-workload-credentials"]
+}

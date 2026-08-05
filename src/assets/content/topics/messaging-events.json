@@ -1,0 +1,116 @@
+{
+  "id": "messaging-events",
+  "domainId": "messaging",
+  "title": "Event Grid to EventBridge",
+  "subtitle": "Content-based routing, transformation, and scheduled events",
+  "difficulty": "intermediate",
+  "readingMinutes": 9,
+  "tags": ["event grid", "eventbridge", "rules", "scheduler", "pipes"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "This is the friendliest mapping in the messaging domain. EventBridge does everything Event Grid does, matches on the event body rather than on separate metadata, and absorbs two other Azure capabilities along the way: timer triggers and lightweight integration glue.",
+        "If you are choosing between SNS and EventBridge for a new design, EventBridge is usually the better default. SNS wins on raw throughput and cost at very high volume; EventBridge wins on everything to do with routing logic."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Concept mapping",
+      "columns": ["Event Grid", "EventBridge", "Note"],
+      "rows": [
+        ["Custom topic", "Custom event bus", "Or publish to the default bus"],
+        ["System topic", "Default event bus", "AWS service events arrive here automatically"],
+        ["Event subscription", "Rule with targets", "One rule can have several targets"],
+        ["Advanced filters", "Event pattern", "Matches nested JSON in the body directly"],
+        ["Event handler (webhook, function)", "Target (Lambda, SQS, Step Functions, API destination, 20+ more)", "API destinations call external HTTPS endpoints with managed auth"],
+        ["Dead-letter destination", "Dead-letter queue on the target", "Configure per target"],
+        ["Timer-triggered function", "EventBridge Scheduler", "Cron and rate expressions, one-time schedules, timezone aware"],
+        ["(no equivalent)", "EventBridge Pipes", "Source → filter → enrich → target with no Lambda glue"]
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Rules match the event body",
+      "note": "This is the main practical improvement over SNS filter policies, which look at attributes by default.",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "An event",
+          "code": "{\n  \"version\": \"0\",\n  \"id\": \"c9e8a1f2-...\",\n  \"detail-type\": \"OrderPlaced\",\n  \"source\": \"shop.orders\",\n  \"account\": \"123456789012\",\n  \"time\": \"2026-08-05T10:14:22Z\",\n  \"region\": \"eu-west-1\",\n  \"detail\": {\n    \"orderId\": \"1001\",\n    \"total\": 149.99,\n    \"customer\": { \"tier\": \"gold\", \"country\": \"GB\" }\n  }\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "A rule that matches it",
+          "code": "{\n  \"source\": [\"shop.orders\"],\n  \"detail-type\": [\"OrderPlaced\"],\n  \"detail\": {\n    \"total\": [{ \"numeric\": [\">=\", 100] }],\n    \"customer\": {\n      \"tier\": [\"gold\", \"platinum\"],\n      \"country\": [{ \"anything-but\": [\"XX\"] }]\n    }\n  }\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Publishing",
+          "code": "import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge';\n\nconst events = new EventBridgeClient({});\n\nawait events.send(\n  new PutEventsCommand({\n    Entries: [\n      {\n        EventBusName: 'shop',\n        Source: 'shop.orders',\n        DetailType: 'OrderPlaced',\n        Detail: JSON.stringify({\n          orderId: '1001',\n          total: 149.99,\n          customer: { tier: 'gold', country: 'GB' },\n        }),\n      },\n    ],\n  }),\n);"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "PutEvents does not throw on partial failure",
+      "body": [
+        "`PutEvents` accepts a batch and returns `FailedEntryCount` with per-entry error codes. A batch where some entries failed still returns HTTP 200.",
+        "Code that awaits the call and moves on will silently drop events. Check `FailedEntryCount` and handle the failures explicitly — this is easy to miss because nothing in the type signature warns you."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "The input transformer removes glue code",
+      "body": [
+        "A common Azure pattern is a small function whose only job is to reshape an event before calling the real handler. EventBridge's input transformer does that declaratively: extract fields with JSON paths, build a new payload from a template, and the target receives exactly what it expects.",
+        "This matters most for targets that are not Lambda — a Step Functions execution, an SQS message, or an HTTP API destination — where you cannot write code in the middle. Every transformer you use is a function you do not deploy, monitor or pay for."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Transformer and scheduler",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Input transformer",
+          "code": "{\n  \"InputPathsMap\": {\n    \"order\": \"$.detail.orderId\",\n    \"amount\": \"$.detail.total\",\n    \"at\": \"$.time\"\n  },\n  \"InputTemplate\": \"{\\\"invoiceFor\\\": \\\"<order>\\\", \\\"amount\\\": <amount>, \\\"occurredAt\\\": \\\"<at>\\\"}\"\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "EventBridge Scheduler — the timer trigger replacement",
+          "code": "aws scheduler create-schedule \\\n  --name nightly-reconciliation \\\n  --schedule-expression 'cron(0 2 * * ? *)' \\\n  --schedule-expression-timezone 'Europe/London' \\\n  --flexible-time-window '{\"Mode\":\"OFF\"}' \\\n  --target '{\n    \"Arn\": \"arn:aws:lambda:eu-west-1:123456789012:function:reconcile\",\n    \"RoleArn\": \"arn:aws:iam::123456789012:role/scheduler-invoke\",\n    \"RetryPolicy\": { \"MaximumRetryAttempts\": 2 },\n    \"DeadLetterConfig\": {\n      \"Arn\": \"arn:aws:sqs:eu-west-1:123456789012:scheduler-dlq\"\n    }\n  }'"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Scheduler is timezone-aware; rules are not",
+      "body": [
+        "An old-style EventBridge rule with a cron expression runs in UTC. EventBridge Scheduler accepts a timezone and handles daylight saving, which is what you actually want for 'every night at 2am local'.",
+        "Scheduler also supports one-time schedules (`at(2026-12-25T09:00:00)`), which removes a common reason for storing 'things to do later' in a database and polling it."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        { "id": "bus", "text": "Custom bus per bounded context, rather than everything on the default bus" },
+        { "id": "schema", "text": "Event shape agreed and versioned — detail-type carries the contract" },
+        { "id": "failed", "text": "PutEvents callers check FailedEntryCount" },
+        { "id": "dlq", "text": "Dead-letter queue configured on targets that matter" },
+        { "id": "archive", "text": "Archive and replay enabled if you may need to reprocess" },
+        { "id": "scheduler", "text": "Timer triggers moved to EventBridge Scheduler with an explicit timezone" }
+      ]
+    }
+  ],
+  "related": ["messaging-queues-and-topics", "compute-functions-to-lambda", "messaging-streams"]
+}

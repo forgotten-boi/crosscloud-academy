@@ -1,0 +1,110 @@
+[
+  {
+    "id": "foundations",
+    "title": "Foundations",
+    "icon": "layers-outline",
+    "color": "primary",
+    "tagline": "Accounts, regions, and how resources are organised",
+    "summary": "Before a single line of code moves, the shape of the platform changes. Subscriptions and resource groups give way to accounts and tags, ARM's resource-id scheme gives way to ARNs, and the region/zone model stops being optional. Get this wrong and every later decision inherits the mistake.",
+    "order": 1
+  },
+  {
+    "id": "identity",
+    "title": "Identity & Access",
+    "icon": "key-outline",
+    "color": "tertiary",
+    "tagline": "Entra ID, managed identities, RBAC — and their AWS counterparts",
+    "summary": "The single biggest conceptual jump. Azure has one directory that serves both humans and workloads; AWS splits those into IAM (infrastructure) and Cognito (application end users). Managed identity becomes an IAM role assumed via the instance/task/function metadata endpoint, and 'assign a role' becomes 'write a policy document'.",
+    "order": 2
+  },
+  {
+    "id": "compute",
+    "title": "Compute",
+    "icon": "hardware-chip-outline",
+    "color": "success",
+    "tagline": "VMs, App Service, containers, and functions",
+    "summary": "Azure gives you a small number of opinionated hosts; AWS gives you a wide menu and expects you to choose. Picking the right landing spot for an App Service app — App Runner, Elastic Beanstalk, ECS Fargate, or Amplify — is the decision that determines how much of your deployment pipeline you have to rewrite.",
+    "order": 3
+  },
+  {
+    "id": "storage",
+    "title": "Storage",
+    "icon": "folder-open-outline",
+    "color": "warning",
+    "tagline": "Blob, Files, Disks, and static hosting",
+    "summary": "Blob to S3 is the most common single migration and the one with the most hidden edges: the container/bucket namespace is global, hierarchy is simulated by key prefixes, and Azure's three-tier account/container/blob addressing collapses into bucket plus key.",
+    "order": 4
+  },
+  {
+    "id": "data",
+    "title": "Databases & Analytics",
+    "icon": "server-outline",
+    "color": "danger",
+    "tagline": "SQL, Cosmos DB, caches, warehouses",
+    "summary": "Relational moves are largely mechanical. Cosmos DB to DynamoDB is not: it is a data-model rewrite, because DynamoDB's single-table design and rigid key structure make it a fundamentally different database from a schema-free document store with a SQL-ish query language.",
+    "order": 5
+  },
+  {
+    "id": "messaging",
+    "title": "Messaging & Events",
+    "icon": "swap-horizontal-outline",
+    "color": "secondary",
+    "tagline": "Queues, topics, streams, and event routing",
+    "summary": "Azure gives you Service Bus (with both queues and topics), Event Hubs, and Event Grid. AWS splits the same ground across SQS, SNS, EventBridge, Kinesis and MSK. The mapping is many-to-many, and the fan-out pattern in particular has to be reassembled from two services instead of one.",
+    "order": 6
+  },
+  {
+    "id": "networking",
+    "title": "Networking",
+    "icon": "git-network-outline",
+    "color": "primary",
+    "tagline": "VPCs, load balancers, DNS, CDN, private connectivity",
+    "summary": "VNet to VPC looks like a rename until you meet subnets that are pinned to a single availability zone, security groups that are stateful while NACLs are not, and the fact that a subnet's 'public' or 'private' character is a routing decision you have to make explicitly.",
+    "order": 7
+  },
+  {
+    "id": "security",
+    "title": "Security & Secrets",
+    "icon": "shield-checkmark-outline",
+    "color": "tertiary",
+    "tagline": "Key Vault, KMS, WAF, threat detection",
+    "summary": "Key Vault's one service becomes three on AWS: Secrets Manager for credentials, Parameter Store for configuration, and KMS for keys. Choosing between the first two is a real decision with cost and rotation consequences, not a formality.",
+    "order": 8
+  },
+  {
+    "id": "observability",
+    "title": "Observability",
+    "icon": "pulse-outline",
+    "color": "success",
+    "tagline": "Metrics, logs, traces, and alerting",
+    "summary": "Application Insights is a single, deeply integrated APM product. AWS gives you CloudWatch metrics, CloudWatch Logs, X-Ray traces and CloudWatch Application Signals as separate pieces you assemble. Expect to write more configuration and to think harder about log retention.",
+    "order": 9
+  },
+  {
+    "id": "devops",
+    "title": "DevOps & IaC",
+    "icon": "construct-outline",
+    "color": "warning",
+    "tagline": "Pipelines, registries, and infrastructure as code",
+    "summary": "Bicep to CloudFormation is a downgrade in ergonomics that most teams answer with CDK or Terraform. Pipelines are the easier half: if you are already on GitHub Actions, you keep the runner and change the auth and the deploy step.",
+    "order": 10
+  },
+  {
+    "id": "appdev",
+    "title": "Application Code",
+    "icon": "code-slash-outline",
+    "color": "secondary",
+    "tagline": "SDK idioms, configuration, credentials, local development",
+    "summary": "Where a developer spends the most hours. `DefaultAzureCredential` becomes the AWS default credential provider chain, connection strings become IAM roles plus region, and the AWS SDK v3's command/client pattern reads very differently from the Azure SDK's object-oriented clients.",
+    "order": 11
+  },
+  {
+    "id": "operations",
+    "title": "Operating & Migrating",
+    "icon": "rocket-outline",
+    "color": "danger",
+    "tagline": "Cost, governance, cutover strategy, and what breaks",
+    "summary": "The organisational half: how spend is attributed when there are no resource groups, how guardrails are enforced without Azure Policy, and how to sequence a real migration so that the risky pieces move when you still have the option to roll back.",
+    "order": 12
+  }
+]

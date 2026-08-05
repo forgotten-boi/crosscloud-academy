@@ -1,0 +1,150 @@
+{
+  "id": "identity-policies-in-practice",
+  "domainId": "identity",
+  "title": "Writing IAM policies without losing a day",
+  "subtitle": "Evaluation order, the deny-wins rule, and the mistakes that produce AccessDenied",
+  "difficulty": "advanced",
+  "readingMinutes": 13,
+  "tags": ["iam policy", "permissions", "least privilege", "troubleshooting"],
+  "order": 3,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Azure RBAC is additive and comparatively forgiving: assign a role at a scope and the principal has it. AWS evaluates every request through several layers that can each veto, and understanding the order turns 'AccessDenied for no reason' into a two-minute diagnosis.",
+        "It is worth internalising the sequence once, properly. Nearly every permissions problem you will meet is one of the five steps below going wrong."
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "How a request is authorised",
+      "steps": [
+        {
+          "title": "1. Is there an explicit Deny anywhere?",
+          "detail": "Any Deny statement in any applicable policy — identity, resource, SCP, boundary, session — ends the evaluation immediately. Deny always beats Allow, and no amount of Allow elsewhere overrides it."
+        },
+        {
+          "title": "2. Does an SCP permit the action?",
+          "detail": "If the account is in an Organization, Service Control Policies define the ceiling. An SCP never grants anything; it only removes. If the action is outside the SCP, nothing else matters."
+        },
+        {
+          "title": "3. Is there a permissions boundary, and does it permit the action?",
+          "detail": "A boundary attached to a role or user caps what its identity policies can grant. Common in delegated-admin setups where teams can create their own roles."
+        },
+        {
+          "title": "4. Does an identity policy or a resource policy allow it?",
+          "detail": "Within a single account, either one is sufficient. Across accounts, both are required — the resource must name the principal, and the principal must be allowed the action."
+        },
+        {
+          "title": "5. Do all conditions evaluate true?",
+          "detail": "Condition keys — MFA present, source IP, requested region, principal tag, encryption header — are ANDed. One false condition denies the request."
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "The fastest diagnostic available",
+      "body": [
+        "The IAM Policy Simulator and `aws iam simulate-principal-policy` will tell you which statement in which policy produced the decision. Use it before reading policies by eye.",
+        "For live failures, CloudTrail records the denied call and, for many services, includes the reason. Search CloudTrail for the event name and look at `errorMessage` — it frequently names the missing permission outright."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "AccessDenied: the usual causes, in rough order of frequency",
+      "columns": ["Symptom", "Likely cause", "Fix"],
+      "rows": [
+        ["GetObject denied, ListBucket works", "Policy has the bucket ARN but not `bucket/*`", "Add a second statement for the object ARN"],
+        ["Everything denied on an encrypted resource", "No permission on the KMS key", "Add kms:Decrypt / kms:GenerateDataKey and check the key policy"],
+        ["Works in dev, denied in prod", "Hardcoded ARN with the dev account id", "Build ARNs from stack references, not literals"],
+        ["Cross-account call denied", "Only one side granted", "Grant on both the resource policy and the identity policy"],
+        ["Denied despite AdministratorAccess", "An SCP or permissions boundary is capping it", "Check the OU's SCPs; check for a boundary on the role"],
+        ["sts:AssumeRole denied", "Trust policy does not name the caller", "Add the principal to the role's trust policy"],
+        ["Intermittent denial", "Condition on aws:SourceIp or MFA age", "Inspect the conditions; NAT egress IP may have changed"]
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Least privilege without the misery",
+      "body": [
+        "The honest approach: start permissive in a sandbox, capture what the workload actually calls, then tighten. Guessing the permission set up front produces either an over-broad policy that never gets revisited, or a day lost to iterative denials.",
+        "IAM Access Analyzer will generate a policy from CloudTrail activity over a time window. Run the workload's full test suite, then generate. It gets you most of the way, and the remainder is usually a rarely-exercised code path you would have missed by hand anyway."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Policy patterns worth knowing",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Deny anything outside approved regions",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"DenyOutsideApprovedRegions\",\n      \"Effect\": \"Deny\",\n      \"NotAction\": [\n        \"iam:*\", \"organizations:*\", \"route53:*\",\n        \"cloudfront:*\", \"support:*\", \"sts:*\"\n      ],\n      \"Resource\": \"*\",\n      \"Condition\": {\n        \"StringNotEquals\": {\n          \"aws:RequestedRegion\": [\"eu-west-1\", \"eu-west-2\"]\n        }\n      }\n    }\n  ]\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Attribute-based access control by tag",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\"ec2:StartInstances\", \"ec2:StopInstances\"],\n      \"Resource\": \"arn:aws:ec2:*:*:instance/*\",\n      \"Condition\": {\n        \"StringEquals\": {\n          \"aws:ResourceTag/Team\": \"${aws:PrincipalTag/Team}\"\n        }\n      }\n    }\n  ]\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "Require MFA for destructive actions",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Deny\",\n      \"Action\": [\n        \"s3:DeleteBucket\",\n        \"dynamodb:DeleteTable\",\n        \"rds:DeleteDBInstance\"\n      ],\n      \"Resource\": \"*\",\n      \"Condition\": {\n        \"BoolIfExists\": {\n          \"aws:MultiFactorAuthPresent\": \"false\"\n        }\n      }\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Bool vs BoolIfExists on MFA",
+      "body": [
+        "`aws:MultiFactorAuthPresent` is absent — not false — for calls made by AWS services on your behalf, and for some federated sessions. A `Bool` condition on it will therefore not match those requests at all.",
+        "Using `BoolIfExists` treats 'absent' as matching, which for a Deny statement is the safe direction. Getting this backwards produces a policy that appears to enforce MFA and does not."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Habits to unlearn and adopt",
+      "azureTitle": "Azure habit",
+      "awsTitle": "AWS equivalent",
+      "azure": [
+        "Assign Contributor and move on",
+        "Scope is a separate field on the assignment",
+        "Deny assignments are rare and mostly managed",
+        "Permissions are additive; more assignments means more access",
+        "The role name tells you what it does"
+      ],
+      "aws": [
+        "Attach a managed policy to start, generate a scoped one before production",
+        "Scope is the Resource element inside the policy",
+        "Explicit Deny is a normal, powerful tool — and always wins",
+        "Permissions are an intersection; adding a layer can remove access",
+        "Read the JSON — the policy name tells you very little"
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Policy review checklist",
+      "items": [
+        { "id": "no-star", "text": "No `\"Action\": \"*\"` with `\"Resource\": \"*\"` outside a break-glass role" },
+        { "id": "two-arns", "text": "S3 statements cover both the bucket and the object ARN as appropriate" },
+        { "id": "kms", "text": "KMS permissions included wherever the data is encrypted with a customer-managed key" },
+        { "id": "no-hardcode", "text": "ARNs are constructed from stack references, not literals" },
+        { "id": "conditions", "text": "Conditions on MFA use BoolIfExists; region conditions exclude global services" },
+        { "id": "analyzer", "text": "IAM Access Analyzer run over real activity before the policy is considered final" }
+      ]
+    },
+    {
+      "kind": "links",
+      "links": [
+        { "label": "Policy evaluation logic", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html", "cloud": "aws" },
+        { "label": "Global condition context keys", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html", "cloud": "aws" },
+        { "label": "IAM Access Analyzer policy generation", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html", "cloud": "aws" }
+      ]
+    }
+  ],
+  "related": ["identity-model-shift", "identity-workload-credentials", "foundations-arns-and-ids"]
+}

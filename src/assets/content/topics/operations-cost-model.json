@@ -1,0 +1,119 @@
+{
+  "id": "operations-cost-model",
+  "domainId": "operations",
+  "title": "Where the AWS bill differs",
+  "subtitle": "The line items Azure developers do not expect",
+  "difficulty": "intermediate",
+  "readingMinutes": 9,
+  "tags": ["cost", "nat gateway", "data transfer", "cloudwatch", "tags", "finops"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Compute and storage cost roughly what you would expect on either cloud, and comparing rates is a procurement exercise rather than an engineering one. What catches teams out is a different set of things: charges that come from architectural choices rather than from resource sizes, and defaults that accumulate cost quietly.",
+        "This page names them. It deliberately quotes no prices — rates change, and a stale number is worse than none. Get current figures from the AWS Pricing Calculator before you commit to anything."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "The surprises, in rough order of how often they bite",
+      "columns": ["Line item", "Why it appears", "What to do"],
+      "rows": [
+        ["NAT gateway data processing", "Everything from private subnets to AWS services routes through it, per GB", "Add gateway VPC endpoints for S3 and DynamoDB — they are free"],
+        ["CloudWatch Logs storage", "Log groups never expire by default", "Set retention on every log group, at creation"],
+        ["CloudWatch custom metrics", "Billed per unique dimension combination", "Never put ids in dimensions; use EMF metadata instead"],
+        ["Cross-AZ data transfer", "Billed in both directions", "Keep chatty components in the same AZ where resilience allows"],
+        ["Interface VPC endpoints", "Hourly per endpoint per AZ, plus per GB", "Worth it versus NAT for high-volume services; audit the unused ones"],
+        ["EBS snapshots", "Incremental, but they accumulate forever", "Lifecycle policy via AWS Backup or Data Lifecycle Manager"],
+        ["Incomplete multipart uploads", "Failed uploads leave parts billed as storage", "AbortIncompleteMultipartUpload lifecycle rule on every bucket"],
+        ["S3 request costs on small objects", "Per-request charges dominate for tiny files", "Batch small objects, or reconsider the access pattern"],
+        ["Secrets Manager per secret", "Per secret per month plus API calls", "Non-rotating config belongs in Parameter Store"],
+        ["EKS control plane per cluster", "Hourly, per cluster", "Consolidate clusters; namespace separation is usually enough"],
+        ["Idle load balancers", "Hourly regardless of traffic", "Delete them with the environment; catch them in cost anomaly detection"],
+        ["Provisioned concurrency", "Paid whether invoked or not", "Only where latency is a stated requirement"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The two biggest self-inflicted costs",
+      "body": [
+        "**NAT gateway data processing.** An application in a private subnet reading from S3 pays a per-gigabyte charge on traffic that never leaves AWS. A gateway VPC endpoint for S3 costs nothing and eliminates it. This is the single highest-return change available in most new AWS estates, and it takes about a minute.",
+        "**High-cardinality metric dimensions.** `metrics.addDimension('orderId', id)` creates one custom metric per order, each billed monthly. Teams have generated five-figure bills from one line of code. Dimensions are for environment, service and status — nothing with more than a handful of values."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "What gets cheaper and what does not",
+      "azureTitle": "Often cheaper or simpler on Azure",
+      "awsTitle": "Often cheaper or simpler on AWS",
+      "azure": [
+        "AKS control plane (free tier)",
+        "Application Insights bundled into one product",
+        "Egress within a region, less granularly charged",
+        "Hybrid Benefit for existing Windows and SQL licences",
+        "Resource-group-level cost attribution, free"
+      ],
+      "aws": [
+        "Graviton (Arm) instances for the same performance",
+        "Spot capacity, with mature integration into ASGs, ECS and EKS",
+        "S3 Intelligent-Tiering, automatic and requiring no policy",
+        "Compute Savings Plans spanning EC2, Fargate and Lambda",
+        "Aurora Serverless v2's fine-grained scaling"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Attribution without resource groups",
+      "body": [
+        "On Azure, cost by resource group is free and immediate. On AWS you get cost by account for free, and cost by tag only after you activate cost allocation tags in the billing console.",
+        "Activation is not retroactive. Spend that occurred before you switched a tag key on is permanently unattributable to it. This is the strongest practical argument for agreeing a tagging standard in week one rather than week twenty.",
+        "For fine-grained analysis, the Cost and Usage Report delivered to S3 and queried with Athena is the standard approach. Cost Explorer answers most questions; CUR answers the rest."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Guardrails worth setting up on day one",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Budget with an alert",
+          "code": "aws budgets create-budget \\\n  --account-id 123456789012 \\\n  --budget '{\n    \"BudgetName\": \"monthly-all\",\n    \"BudgetLimit\": { \"Amount\": \"5000\", \"Unit\": \"USD\" },\n    \"TimeUnit\": \"MONTHLY\",\n    \"BudgetType\": \"COST\"\n  }' \\\n  --notifications-with-subscribers '[{\n    \"Notification\": {\n      \"NotificationType\": \"FORECASTED\",\n      \"ComparisonOperator\": \"GREATER_THAN\",\n      \"Threshold\": 80,\n      \"ThresholdType\": \"PERCENTAGE\"\n    },\n    \"Subscribers\": [\n      { \"SubscriptionType\": \"EMAIL\", \"Address\": \"platform@example.com\" }\n    ]\n  }]'"
+        },
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Finding the usual offenders",
+          "code": "# Log groups with no retention policy — likely the quietest cost\naws logs describe-log-groups \\\n  --query 'logGroups[?!not_null(retentionInDays)].logGroupName' \\\n  --output table\n\n# Unattached EBS volumes\naws ec2 describe-volumes --filters Name=status,Values=available \\\n  --query 'Volumes[].{Id:VolumeId,Size:Size,Created:CreateTime}' \\\n  --output table\n\n# Elastic IPs not attached to anything (billed while idle)\naws ec2 describe-addresses \\\n  --query 'Addresses[?!not_null(AssociationId)].PublicIp'\n\n# What is actually costing money, by service\naws ce get-cost-and-usage \\\n  --time-period Start=2026-07-01,End=2026-08-01 \\\n  --granularity MONTHLY --metrics UnblendedCost \\\n  --group-by Type=DIMENSION,Key=SERVICE"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Wait before committing to Savings Plans",
+      "body": [
+        "Savings Plans and Reserved Instances offer substantial discounts for a one- or three-year commitment. Buying them before the workload has settled on AWS is a common early mistake — you commit to a shape that changes two months later.",
+        "Run at least one full billing cycle at steady state first. Then start with Compute Savings Plans, which apply across EC2, Fargate and Lambda regardless of instance family or region, and cover only your reliable baseline rather than your peak."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Cost hygiene checklist",
+      "items": [
+        { "id": "endpoints", "text": "Gateway VPC endpoints for S3 and DynamoDB in every private route table" },
+        { "id": "retention", "text": "Retention policy on every CloudWatch log group" },
+        { "id": "dims", "text": "No high-cardinality metric dimensions" },
+        { "id": "tags", "text": "Cost allocation tags activated and enforced" },
+        { "id": "budget", "text": "Budget with a forecasted-spend alert per account" },
+        { "id": "anomaly", "text": "AWS Cost Anomaly Detection enabled" },
+        { "id": "lifecycle", "text": "S3 lifecycle rules including AbortIncompleteMultipartUpload" },
+        { "id": "orphans", "text": "Regular sweep for unattached volumes, idle load balancers and unused Elastic IPs" },
+        { "id": "commit", "text": "Savings Plans deferred until at least one steady-state billing cycle" }
+      ]
+    }
+  ],
+  "related": ["operations-migration-strategy", "networking-vnet-to-vpc", "observability-metrics-logs-traces"]
+}

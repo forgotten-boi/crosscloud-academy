@@ -1,0 +1,116 @@
+{
+  "id": "compute-vms-and-instances",
+  "domainId": "compute",
+  "title": "VMs to EC2",
+  "subtitle": "Instance families, images, access, and the burstable trap",
+  "difficulty": "beginner",
+  "readingMinutes": 8,
+  "tags": ["vm", "ec2", "ami", "instance type", "session manager"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "This is the most direct mapping in the whole platform. A VM is an instance, a disk is a volume, an image is an AMI. If you are rehosting, EC2 is where the workload lands and very little conceptual work is required.",
+        "The details that do differ are worth ten minutes, because two of them cause real production surprises."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Reading an instance type",
+      "columns": ["Family", "Purpose", "Rough Azure analogue"],
+      "rows": [
+        ["t (t3, t4g)", "Burstable — cheap, throttles after credits", "B-series"],
+        ["m (m6i, m7g)", "General purpose, balanced CPU:memory", "D-series"],
+        ["c (c6i, c7g)", "Compute optimised", "F-series"],
+        ["r (r6i, r7g)", "Memory optimised", "E-series"],
+        ["x, u", "Very large memory", "M-series"],
+        ["i, d", "Storage optimised, local NVMe", "L-series"],
+        ["g, p, inf, trn", "GPU and accelerators", "N-series"]
+      ],
+      "note": "The suffix matters: `g` means AWS Graviton (Arm). Graviton instances are typically cheaper per unit of performance, but your container images and any native dependencies must be built for arm64."
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The burstable trap",
+      "body": [
+        "t-family instances accrue CPU credits when idle and spend them when busy. Run out, and the instance is throttled to its baseline — which for a t3.medium is a fraction of a vCPU.",
+        "The failure mode is nasty because it is delayed. A benchmark on a fresh instance looks excellent. Production degrades hours or days later, gradually, with no error and no obvious cause.",
+        "If the workload has sustained CPU demand, use an m-family instance. If you use t-family, monitor `CPUCreditBalance` and know whether unlimited mode is enabled — it prevents throttling but bills for the surplus."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Getting a shell without opening a port",
+      "body": [
+        "The habit from Azure is a public IP and RDP or SSH, or Azure Bastion if you were being careful. On AWS, the modern answer is better than both: Systems Manager Session Manager needs no inbound port, no bastion host and no key pair.",
+        "It works over the SSM agent, which is preinstalled on Amazon Linux and recent Windows AMIs. The requirements are an instance role with `AmazonSSMManagedInstanceCore` attached, and a network path to the SSM endpoints — either through a NAT gateway or, in a fully private subnet, through interface VPC endpoints for `ssm`, `ssmmessages` and `ec2messages`.",
+        "Every session is recorded in CloudTrail and can be logged in full to S3, which is usually easier to defend in an audit than an SSH key distribution process."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Day-to-day EC2 commands",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Access and inspection",
+          "code": "# Shell on an instance — no port 22, no key pair\naws ssm start-session --target i-0abc123def456\n\n# Tunnel a private RDS instance to localhost through the EC2 host\naws ssm start-session --target i-0abc123def456 \\\n  --document-name AWS-StartPortForwardingSessionToRemoteHost \\\n  --parameters '{\"host\":[\"db.cluster-xyz.eu-west-1.rds.amazonaws.com\"],\"portNumber\":[\"5432\"],\"localPortNumber\":[\"5432\"]}'\n\n# What is running, with the tags that matter\naws ec2 describe-instances \\\n  --filters \"Name=instance-state-name,Values=running\" \\\n  --query 'Reservations[].Instances[].{Id:InstanceId,Type:InstanceType,Name:Tags[?Key==`Name`]|[0].Value}' \\\n  --output table\n\n# Latest Amazon Linux 2023 AMI id, without hunting in the console\naws ssm get-parameter \\\n  --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \\\n  --query 'Parameter.Value' --output text"
+        },
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "What you do today",
+          "code": "az vm list -o table\naz vm run-command invoke -g rg-app -n vm-app \\\n  --command-id RunShellScript --scripts \"systemctl status myapp\"\naz network bastion ssh -n bastion -g rg-net \\\n  --target-resource-id <vm-id> --auth-type AAD"
+        }
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Small differences that add up",
+      "azureTitle": "Azure",
+      "awsTitle": "AWS",
+      "azure": [
+        "VM has a name you chose",
+        "Managed disk, resized in place",
+        "Public IP is a separate resource you attach",
+        "Custom images in a Shared Image Gallery",
+        "Cloud-init or custom script extension",
+        "Boot diagnostics in the portal"
+      ],
+      "aws": [
+        "Instance has an id (i-0abc…); the Name tag is just a tag",
+        "EBS volume; gp3 sizes IOPS independently of capacity",
+        "Public IP auto-assigned per subnet setting, or an Elastic IP",
+        "AMIs, shareable across accounts and copyable across regions",
+        "User data script, run once at first boot",
+        "EC2 serial console and instance screenshot"
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "EBS performance has two ceilings",
+      "body": [
+        "A gp3 volume can be provisioned with more IOPS and throughput than its size implies — a genuine improvement over Azure's size-linked tiers.",
+        "But the instance type also caps EBS bandwidth. Attaching a high-IOPS volume to a small instance gets you the instance's limit, not the volume's. When disk performance is disappointing, check both numbers before re-provisioning the volume."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Instance checklist",
+      "items": [
+        { "id": "family", "text": "Instance family matches the workload profile; t-family only for genuinely bursty work" },
+        { "id": "role", "text": "Instance profile attached with at least AmazonSSMManagedInstanceCore" },
+        { "id": "no-ssh", "text": "No inbound SSH/RDP from the internet — Session Manager instead" },
+        { "id": "imds", "text": "IMDSv2 required; any scripts reading metadata updated accordingly" },
+        { "id": "ebs", "text": "gp3 chosen over gp2 unless there is a reason; IOPS provisioned deliberately" },
+        { "id": "backup", "text": "AWS Backup plan selects the instance by tag" },
+        { "id": "asg", "text": "Behind an Auto Scaling group if it must survive an instance failure" }
+      ]
+    }
+  ],
+  "related": ["compute-app-service-landing", "networking-vnet-to-vpc", "operations-migration-strategy"]
+}

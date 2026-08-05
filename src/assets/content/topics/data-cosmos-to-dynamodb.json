@@ -1,0 +1,174 @@
+{
+  "id": "data-cosmos-to-dynamodb",
+  "domainId": "data",
+  "title": "Cosmos DB to DynamoDB is a redesign",
+  "subtitle": "Why the standard mapping misleads, and how to model access patterns instead of documents",
+  "difficulty": "advanced",
+  "readingMinutes": 15,
+  "tags": ["cosmos", "dynamodb", "single table design", "gsi", "access patterns"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "Read this before you estimate the work",
+      "body": [
+        "Every service comparison table puts Cosmos DB and DynamoDB in the same row. They are both managed NoSQL databases with single-digit millisecond reads, and that is where the similarity ends.",
+        "Cosmos DB lets you write `SELECT * FROM c WHERE c.status = 'pending' AND c.createdAt > '2026-01-01'` against any property, with automatic indexing on everything. DynamoDB has no such capability. If your query is not served by a key or an index you designed in advance, your only option is a Scan — a full read of the table.",
+        "Teams that treat this as a data migration ship a system where every query is a Scan, then spend a quarter fixing it. Treat it as a redesign from the start and it is a manageable, even enjoyable, piece of work."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "The actual differences",
+      "azureTitle": "Cosmos DB (NoSQL API)",
+      "awsTitle": "DynamoDB",
+      "azure": [
+        "Indexes every property by default",
+        "SQL-like queries with arbitrary WHERE, ORDER BY, JOIN over arrays",
+        "Partition key chosen for distribution; queries can cross partitions",
+        "Five consistency levels set at account level",
+        "Throughput in RU/s, shared or dedicated",
+        "Documents up to 2 MB",
+        "Change feed for reacting to writes"
+      ],
+      "aws": [
+        "Indexes only the keys you define",
+        "Query by partition key, optionally filtered by sort key. No ad-hoc predicates",
+        "Partition key + optional sort key form the primary key and drive all access",
+        "Eventual or strong consistency chosen per request",
+        "Capacity in RCU/WCU, or on-demand",
+        "Items up to 400 KB",
+        "DynamoDB Streams — same idea"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "The method: access patterns first",
+      "body": [
+        "Relational and Cosmos modelling both start from the data. DynamoDB modelling starts from the questions. The process is mechanical once you accept it.",
+        "Write down every read your application performs, in the language of the application: 'get a customer by id', 'list a customer's orders newest first', 'find all pending orders across customers', 'get the line items for an order'. Include the ones in reports and admin screens — those are where surprise Scans come from.",
+        "Then design a key structure that answers each of those with a single Query. Every pattern that cannot be answered by the table's keys gets a Global Secondary Index. If a pattern needs neither — if it is genuinely 'search everything' — that is a signal it belongs in OpenSearch rather than DynamoDB."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Worked example: an orders system",
+      "columns": ["Access pattern", "How it is served", "Keys"],
+      "rows": [
+        ["Get customer by id", "Query on the base table", "PK=CUSTOMER#42, SK=PROFILE"],
+        ["List a customer's orders, newest first", "Query on the base table with a sort key prefix, descending", "PK=CUSTOMER#42, SK begins_with ORDER#"],
+        ["Get one order with its line items", "Single Query returning several items", "PK=ORDER#1001, SK in (META, ITEM#1, ITEM#2…)"],
+        ["List all pending orders", "Query on a GSI", "GSI1PK=STATUS#pending, GSI1SK=<createdAt>"],
+        ["Find orders in a date range for a customer", "Base table, sort key range condition", "PK=CUSTOMER#42, SK between ORDER#2026-01 and ORDER#2026-06"],
+        ["Full-text search over order notes", "Not DynamoDB", "Stream to OpenSearch"]
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Single-table design, briefly",
+      "body": [
+        "The example above puts customers, orders and line items in one table. This is idiomatic DynamoDB and it looks wrong to everyone the first time.",
+        "The reason is that DynamoDB has no joins. If related entities live in separate tables, fetching an order and its items is two round trips. If they share a partition key, it is one Query. That is the entire justification — it is a denormalisation for read efficiency, not a stylistic preference.",
+        "You do not have to adopt it. Multiple tables are simpler to reason about and perfectly workable when entities are not fetched together. Adopt single-table where the access patterns genuinely benefit, and do not let dogma drive the decision."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The same three operations, both databases",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Cosmos DB — query by any property",
+          "code": "import { CosmosClient } from '@azure/cosmos';\n\nconst container = new CosmosClient({ endpoint, aadCredentials })\n  .database('shop')\n  .container('orders');\n\n// Read one\nconst { resource: order } = await container.item('1001', 'CUSTOMER#42').read();\n\n// Query on any property — no index design required\nconst { resources: pending } = await container.items\n  .query({\n    query: 'SELECT * FROM c WHERE c.status = @status AND c.createdAt > @since ORDER BY c.createdAt DESC',\n    parameters: [\n      { name: '@status', value: 'pending' },\n      { name: '@since', value: '2026-01-01' },\n    ],\n  })\n  .fetchAll();"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "DynamoDB — query by designed keys",
+          "code": "import { DynamoDBClient } from '@aws-sdk/client-dynamodb';\nimport {\n  DynamoDBDocumentClient,\n  GetCommand,\n  QueryCommand,\n} from '@aws-sdk/lib-dynamodb';\n\n// lib-dynamodb marshals plain JS objects. Use it; the low-level\n// client requires {\"S\": \"value\"} attribute-type wrappers everywhere.\nconst ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));\nconst TableName = 'shop';\n\n// Read one item\nconst { Item } = await ddb.send(\n  new GetCommand({ TableName, Key: { pk: 'ORDER#1001', sk: 'META' } }),\n);\n\n// A customer's orders, newest first — served by the base table\nconst { Items: customerOrders } = await ddb.send(\n  new QueryCommand({\n    TableName,\n    KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)',\n    ExpressionAttributeValues: { ':pk': 'CUSTOMER#42', ':prefix': 'ORDER#' },\n    ScanIndexForward: false,\n    Limit: 20,\n  }),\n);\n\n// Pending orders across all customers — needs a GSI that was\n// designed for exactly this question\nconst { Items: pending } = await ddb.send(\n  new QueryCommand({\n    TableName,\n    IndexName: 'GSI1',\n    KeyConditionExpression: 'GSI1PK = :status AND GSI1SK > :since',\n    ExpressionAttributeValues: {\n      ':status': 'STATUS#pending',\n      ':since': '2026-01-01',\n    },\n  }),\n);"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "Conditional writes replace optimistic ETags",
+          "code": "import { UpdateCommand } from '@aws-sdk/lib-dynamodb';\n\n// Cosmos uses ETag + If-Match. DynamoDB uses a condition expression,\n// which can express far more than a version check.\nawait ddb.send(\n  new UpdateCommand({\n    TableName,\n    Key: { pk: 'ORDER#1001', sk: 'META' },\n    UpdateExpression: 'SET #status = :next, version = version + :one',\n    ConditionExpression: '#status = :expected AND version = :version',\n    ExpressionAttributeNames: { '#status': 'status' },\n    ExpressionAttributeValues: {\n      ':next': 'shipped',\n      ':expected': 'pending',\n      ':version': 7,\n      ':one': 1,\n    },\n  }),\n);\n// Fails with ConditionalCheckFailedException if someone got there first.\n// Catch it by error name — there is no HTTP 412 to check."
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Scan is not a query",
+      "body": [
+        "`ScanCommand` reads every item in the table and then applies your filter. The filter runs *after* the read, so you pay for the whole table regardless of how few items come back.",
+        "It is fine for a one-off admin task on a small table. It is not an access pattern. If a Scan appears in a request path, the model is wrong — go back and add the index that answers the question.",
+        "The tell during load testing: consumed capacity that scales with table size rather than with request count."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Concept translation",
+      "columns": ["Cosmos DB", "DynamoDB", "Note"],
+      "rows": [
+        ["Partition key + id", "Partition key + sort key", "The sort key is what makes hierarchical modelling possible"],
+        ["Automatic indexing", "GSIs and LSIs you define", "GSIs cost extra write capacity — each write updates them too"],
+        ["RU/s", "RCU/WCU, or on-demand", "On-demand removes capacity planning; start there"],
+        ["ETag + If-Match", "ConditionExpression", "More expressive: any attribute, not just a version"],
+        ["Change feed", "DynamoDB Streams", "Native Lambda event source"],
+        ["TTL", "TTL attribute (epoch seconds)", "Deletion is asynchronous — can lag by hours"],
+        ["Stored procedures / triggers", "Nothing", "Move the logic into the application or a stream handler"],
+        ["Multi-region writes", "Global Tables", "Last-writer-wins conflict resolution"]
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "How to run the migration",
+      "steps": [
+        {
+          "title": "Enumerate every access pattern",
+          "detail": "Read the code, not the schema. Include reports, admin tools and anything a support engineer runs by hand. This list is the design input."
+        },
+        {
+          "title": "Design keys on paper first",
+          "detail": "For each pattern, write the exact Query that answers it. If you cannot write one, you need another index — or that pattern does not belong in DynamoDB."
+        },
+        {
+          "title": "Decide single-table or multi-table honestly",
+          "detail": "Single table where entities are fetched together. Separate tables where they are not. Do not adopt it because it is idiomatic."
+        },
+        {
+          "title": "Build a transformation, not a copy",
+          "detail": "The export from Cosmos is a document; the import to DynamoDB is one or more items with computed key attributes. That transformation is real code and deserves tests."
+        },
+        {
+          "title": "Dual-write and compare",
+          "detail": "Write to both, read from Cosmos, and log any divergence. This catches transformation bugs while the old system is still authoritative."
+        },
+        {
+          "title": "Load test before cutover",
+          "detail": "Watch consumed capacity and look for hot partitions. A key with low cardinality — status, or tenant id where one tenant dominates — throttles one partition while the table looks fine."
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "If this sounds like too much, check the API you are on",
+      "body": [
+        "This whole page applies to the Cosmos DB **NoSQL API**. If your application uses the MongoDB API, Amazon DocumentDB keeps your query model and most of your driver code. Cassandra API maps to Amazon Keyspaces; Gremlin to Neptune.",
+        "Those are ordinary migrations. Confirm which API you are actually on before committing to the DynamoDB redesign — it is occasionally an easy win."
+      ]
+    },
+    {
+      "kind": "links",
+      "links": [
+        { "label": "DynamoDB best practices for modelling", "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/best-practices.html", "cloud": "aws" },
+        { "label": "NoSQL Workbench for DynamoDB", "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/workbench.html", "cloud": "aws" },
+        { "label": "Choosing the right DynamoDB partition key", "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html", "cloud": "aws" }
+      ]
+    }
+  ],
+  "related": ["data-relational-migration", "appdev-sdk-idioms", "operations-migration-strategy"]
+}

@@ -1,0 +1,130 @@
+{
+  "id": "networking-vnet-to-vpc",
+  "domainId": "networking",
+  "title": "VNet to VPC",
+  "subtitle": "Subnets pinned to zones, route tables you must write, and the NAT gateway bill",
+  "difficulty": "intermediate",
+  "readingMinutes": 13,
+  "tags": ["vnet", "vpc", "subnet", "route table", "nat", "igw", "endpoints"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "A VNet and a VPC are both an address space you carve into subnets. The difference is how much is implied. On Azure, a subnet spans the region, outbound internet works by default, and 'public' is mostly about whether something has a public IP.",
+        "On AWS, none of that is true, and a fresh VPC does considerably less than a fresh VNet until you assemble it."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "The pieces a working VPC needs",
+      "columns": ["Component", "What it does", "Azure analogue"],
+      "rows": [
+        ["VPC", "The address space (a CIDR block)", "Virtual network"],
+        ["Subnet", "A slice of the CIDR, in exactly one AZ", "Subnet (but region-wide)"],
+        ["Internet gateway", "Attached to the VPC; makes internet routing possible", "Implicit"],
+        ["Route table", "Says where 0.0.0.0/0 and other prefixes go", "Implicit system routes"],
+        ["NAT gateway", "Outbound-only internet for private subnets", "Default outbound access / NAT gateway"],
+        ["VPC endpoints", "Private access to AWS services without the internet", "Service endpoints / Private Link"],
+        ["Security groups", "Stateful, instance-level allow rules", "NSG (partly)"],
+        ["Network ACLs", "Stateless, subnet-level allow and deny", "NSG (the other part)"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "'Public subnet' is not a setting",
+      "body": [
+        "There is no checkbox. A subnet is public if its route table sends 0.0.0.0/0 to an internet gateway, and private if it does not. That is the entire definition.",
+        "The most common first-day symptom: an instance launches with a public IP, the security group allows the traffic, and nothing connects. The route table has no default route. Check routing before touching security groups — this is the reverse of the Azure instinct."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "A layout that works",
+      "body": [
+        "The standard shape, and a sensible default: one VPC per environment per region, with a /16 CIDR. Within it, three tiers across at least two availability zones — public subnets for load balancers and NAT gateways, private subnets for application compute, and isolated subnets with no internet route at all for databases.",
+        "Six subnets minimum for two AZs, nine for three. Size them generously: a /20 per subnet in a /16 leaves room, and it costs nothing to have spare addresses. If EKS is in your future, size the pod subnets much larger — the VPC CNI gives every pod a real IP and will consume address space far faster than VMs do.",
+        "Plan the CIDR across all environments and accounts at once. Overlapping ranges make VPC peering and Transit Gateway attachments impossible, and renumbering a live VPC is not a thing you can do."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Building the minimum, visibly",
+      "note": "Worth doing once by hand to see how the pieces connect. After that, use CDK or Terraform — both have VPC constructs that produce this layout correctly.",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "The pieces, in order",
+          "code": "VPC=$(aws ec2 create-vpc --cidr-block 10.20.0.0/16 \\\n  --query Vpc.VpcId --output text)\n\n# Subnets are per-AZ. Two AZs, public and private in each.\nPUB_A=$(aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.20.0.0/20 \\\n  --availability-zone eu-west-1a --query Subnet.SubnetId --output text)\nPRIV_A=$(aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.20.32.0/20 \\\n  --availability-zone eu-west-1a --query Subnet.SubnetId --output text)\n\n# Nothing reaches the internet until this exists AND is routed to.\nIGW=$(aws ec2 create-internet-gateway \\\n  --query InternetGateway.InternetGatewayId --output text)\naws ec2 attach-internet-gateway --vpc-id $VPC --internet-gateway-id $IGW\n\n# The route that makes PUB_A actually public\nRT_PUB=$(aws ec2 create-route-table --vpc-id $VPC \\\n  --query RouteTable.RouteTableId --output text)\naws ec2 create-route --route-table-id $RT_PUB \\\n  --destination-cidr-block 0.0.0.0/0 --gateway-id $IGW\naws ec2 associate-route-table --route-table-id $RT_PUB --subnet-id $PUB_A\n\n# Outbound-only internet for the private subnet\nEIP=$(aws ec2 allocate-address --query AllocationId --output text)\nNAT=$(aws ec2 create-nat-gateway --subnet-id $PUB_A --allocation-id $EIP \\\n  --query NatGateway.NatGatewayId --output text)\n\nRT_PRIV=$(aws ec2 create-route-table --vpc-id $VPC \\\n  --query RouteTable.RouteTableId --output text)\naws ec2 create-route --route-table-id $RT_PRIV \\\n  --destination-cidr-block 0.0.0.0/0 --nat-gateway-id $NAT\naws ec2 associate-route-table --route-table-id $RT_PRIV --subnet-id $PRIV_A"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The NAT gateway is the line item nobody predicts",
+      "body": [
+        "A NAT gateway costs an hourly rate per gateway *and* a per-gigabyte charge on everything that passes through it. High availability means one per AZ, so a three-AZ VPC has three of them running permanently.",
+        "The per-GB charge is where it bites. An application in a private subnet pulling from S3, writing to CloudWatch Logs, or fetching container images routes all of that through NAT unless you tell it otherwise — and pays per gigabyte for traffic that never left AWS.",
+        "**Gateway VPC endpoints for S3 and DynamoDB are free.** Adding them to your private route tables is usually the single largest and easiest cost reduction available in a new AWS estate. Interface endpoints for other services cost an hourly rate but are frequently still cheaper than the NAT data charge."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The endpoints worth adding immediately",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Free gateway endpoints",
+          "code": "# S3 and DynamoDB only. Free. Added to route tables, not subnets.\naws ec2 create-vpc-endpoint \\\n  --vpc-id $VPC \\\n  --service-name com.amazonaws.eu-west-1.s3 \\\n  --vpc-endpoint-type Gateway \\\n  --route-table-ids $RT_PRIV\n\naws ec2 create-vpc-endpoint \\\n  --vpc-id $VPC \\\n  --service-name com.amazonaws.eu-west-1.dynamodb \\\n  --vpc-endpoint-type Gateway \\\n  --route-table-ids $RT_PRIV"
+        },
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "Interface endpoints — needed for a fully private subnet",
+          "code": "# Without these, an instance in a subnet with no NAT cannot reach\n# Session Manager, pull from ECR, or write logs.\nfor SERVICE in ssm ssmmessages ec2messages \\\n               ecr.api ecr.dkr logs secretsmanager sts; do\n  aws ec2 create-vpc-endpoint \\\n    --vpc-id $VPC \\\n    --service-name com.amazonaws.eu-west-1.$SERVICE \\\n    --vpc-endpoint-type Interface \\\n    --subnet-ids $PRIV_A $PRIV_B \\\n    --security-group-ids $SG_ENDPOINTS \\\n    --private-dns-enabled\ndone"
+        }
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Habits to change",
+      "azureTitle": "Azure instinct",
+      "awsTitle": "AWS reality",
+      "azure": [
+        "Create a subnet, it works",
+        "Outbound internet is there",
+        "Traffic can't get out — check the NSG",
+        "Peer two VNets and they can talk",
+        "Private endpoint per PaaS service",
+        "One subnet per tier"
+      ],
+      "aws": [
+        "Create a subnet, then attach it to a route table",
+        "Outbound needs an IGW or a NAT gateway plus a route",
+        "Traffic can't get out — check the route table first",
+        "Peer two VPCs, then add routes on both sides; peering is not transitive",
+        "Gateway endpoints where they exist (free), interface endpoints otherwise",
+        "One subnet per tier per AZ"
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "VPC checklist",
+      "items": [
+        { "id": "cidr", "text": "CIDR planned across all environments and accounts; no overlaps" },
+        { "id": "azs", "text": "At least two AZs, with public / private / isolated subnets in each" },
+        { "id": "eks", "text": "Subnets sized for pod IPs if EKS is likely" },
+        { "id": "routes", "text": "Route tables associated with every subnet — none left on the main table by accident" },
+        { "id": "endpoints", "text": "Gateway endpoints for S3 and DynamoDB in every private route table" },
+        { "id": "nat", "text": "NAT gateway count matched to the resilience requirement, and its cost understood" },
+        { "id": "flowlogs", "text": "VPC Flow Logs enabled — you will want them during the first connectivity incident" },
+        { "id": "iac", "text": "The whole thing defined in IaC; hand-built VPCs are impossible to reproduce" }
+      ]
+    }
+  ],
+  "related": ["networking-security-groups", "foundations-regions-and-zones", "operations-cost-model"]
+}

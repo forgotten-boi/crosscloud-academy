@@ -1,0 +1,111 @@
+{
+  "id": "compute-functions-to-lambda",
+  "domainId": "compute",
+  "title": "Azure Functions to Lambda",
+  "subtitle": "Life without bindings, and what replaces each trigger",
+  "difficulty": "intermediate",
+  "readingMinutes": 12,
+  "tags": ["functions", "lambda", "serverless", "triggers", "bindings", "cold start"],
+  "order": 3,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Functions and Lambda solve the same problem and the port is usually straightforward — with one structural exception that catches everyone.",
+        "Azure Functions has **bindings**: declarative input and output declared in configuration or attributes. You write a function that returns an object, and the runtime puts it on a queue. Lambda has **event sources** for input and nothing at all for output. Every write becomes an explicit SDK call in your code."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The same function, both platforms",
+      "note": "Notice what moved: the output binding became four lines of SDK code, and the input event shape became something you have to know.",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Azure Functions — queue in, queue out",
+          "code": "import { app, InvocationContext, output } from '@azure/functions';\n\nconst notification = output.storageQueue({\n  queueName: 'notifications',\n  connection: 'AzureWebJobsStorage',\n});\n\napp.storageQueue('processOrder', {\n  queueName: 'orders',\n  connection: 'AzureWebJobsStorage',\n  extraOutputs: [notification],\n  handler: async (message: unknown, context: InvocationContext) => {\n    const order = message as { id: string; total: number };\n    context.log(`Processing order ${order.id}`);\n\n    // The runtime writes this to the notifications queue for you.\n    context.extraOutputs.set(notification, {\n      orderId: order.id,\n      status: 'processed',\n    });\n  },\n});"
+        },
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "AWS Lambda — SQS in, SQS out",
+          "code": "import type { SQSEvent, SQSBatchResponse } from 'aws-lambda';\nimport { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';\n\n// Module scope: reused across invocations on a warm container.\nconst sqs = new SQSClient({});\nconst NOTIFICATIONS_URL = process.env.NOTIFICATIONS_QUEUE_URL!;\n\nexport const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {\n  const failures: SQSBatchResponse['batchItemFailures'] = [];\n\n  // Lambda delivers a batch, not a single message.\n  for (const record of event.Records) {\n    try {\n      const order = JSON.parse(record.body) as { id: string; total: number };\n      console.log(`Processing order ${order.id}`);\n\n      // No output binding — you send it yourself.\n      await sqs.send(\n        new SendMessageCommand({\n          QueueUrl: NOTIFICATIONS_URL,\n          MessageBody: JSON.stringify({ orderId: order.id, status: 'processed' }),\n        }),\n      );\n    } catch (error) {\n      // Report only the failed message so the rest of the batch is deleted.\n      failures.push({ itemIdentifier: record.messageId });\n    }\n  }\n\n  return { batchItemFailures: failures };\n};"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Batches change your error handling",
+      "body": [
+        "An Azure Storage Queue trigger hands you one message. An SQS event source hands Lambda a batch of up to ten (configurable, and much larger for streams).",
+        "If the handler throws, the *entire batch* returns to the queue and is retried — including the messages that succeeded. Unless your processing is idempotent, that means duplicate side effects.",
+        "The fix is partial batch response: enable `ReportBatchItemFailures` on the event source mapping and return `batchItemFailures` as above. Without it, one poison message can reprocess nine healthy ones on every retry."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Trigger by trigger",
+      "columns": ["Azure trigger", "Lambda event source", "Notes"],
+      "rows": [
+        ["HTTP trigger", "API Gateway, Lambda Function URL, or an ALB target", "Function URLs are the simplest — a direct HTTPS endpoint with no gateway"],
+        ["Timer trigger", "EventBridge Scheduler (or a rule with a cron/rate expression)", "Scheduler is the newer, more capable option"],
+        ["Queue trigger (Storage Queue)", "SQS event source mapping", "Batch semantics; enable partial batch failures"],
+        ["Service Bus trigger", "SQS event source mapping", "Sessions become FIFO message groups"],
+        ["Blob trigger", "S3 event notification → Lambda, or EventBridge", "S3 events are more reliable than the old blob polling trigger"],
+        ["Event Hub trigger", "Kinesis event source mapping", "Shard-based parallelism; checkpointing is handled for you"],
+        ["Event Grid trigger", "EventBridge rule with a Lambda target", "Very close match"],
+        ["Cosmos DB change feed trigger", "DynamoDB Streams event source mapping", "Same idea, different data model"],
+        ["Durable Functions orchestration", "Step Functions", "A rewrite, not a port — see the mapping entry"],
+        ["SignalR trigger", "API Gateway WebSocket + your own connection store", "No managed equivalent"]
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Cold starts stop being someone else's problem",
+      "body": [
+        "On a Consumption plan, cold starts exist but the platform's instance recycling behaviour often hides them. On Lambda they are a design consideration you are expected to reason about explicitly.",
+        "The levers, in order of how often they help: keep the deployment package small (bundle and tree-shake — this is why the AWS SDK v3 is split per service), initialise clients and connections at module scope so they survive between invocations, choose a runtime with a fast start, and increase memory (which also increases CPU, often reducing init time enough to pay for itself).",
+        "When none of that is enough, provisioned concurrency keeps a number of environments warm at a fixed cost. Reach for it when latency is a product requirement, not as a first response."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Things to get right in every handler",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "The structural rules",
+          "code": "import { DynamoDBClient } from '@aws-sdk/client-dynamodb';\nimport { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';\n\n// 1. Clients at module scope. Created once per execution environment,\n//    not once per invocation. Connection reuse is significant.\nconst ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));\n\n// 2. Configuration read once, and validated at cold start so a\n//    misconfigured function fails loudly rather than on first request.\nconst TABLE = process.env.TABLE_NAME;\nif (!TABLE) throw new Error('TABLE_NAME is required');\n\nexport const handler = async (event: { id: string }) => {\n  // 3. Structured logs. CloudWatch Logs Insights can query JSON fields\n  //    directly; it cannot usefully query a formatted string.\n  console.log(JSON.stringify({ level: 'info', msg: 'lookup', id: event.id }));\n\n  const result = await ddb.send(\n    new GetCommand({ TableName: TABLE, Key: { pk: event.id } }),\n  );\n\n  return result.Item ?? null;\n};"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Concurrency is an account-level resource",
+      "body": [
+        "Lambda concurrency is shared across every function in the account and region. A runaway function can starve the others — a genuine outage mode with no Azure Functions equivalent.",
+        "Set **reserved concurrency** on functions that must never be starved, and on functions that must never overwhelm a downstream database. It is both a floor and a ceiling: reserving 50 guarantees 50 and caps at 50.",
+        "This is also the standard fix for 'my Lambda exhausted the RDS connection pool'. Cap the function, or put RDS Proxy in front."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Porting checklist",
+      "items": [
+        { "id": "bindings", "text": "Every output binding rewritten as an explicit SDK call" },
+        { "id": "batch", "text": "Batch handling and partial batch failure reporting in place for queue and stream sources" },
+        { "id": "idempotent", "text": "Handlers are idempotent — at-least-once delivery is the norm" },
+        { "id": "dlq", "text": "A dead-letter queue or on-failure destination configured" },
+        { "id": "timeout", "text": "Timeout set deliberately; the default is rarely right" },
+        { "id": "concurrency", "text": "Reserved concurrency considered where a downstream can be overwhelmed" },
+        { "id": "clients", "text": "SDK clients hoisted to module scope" },
+        { "id": "retention", "text": "Log group retention set — it defaults to never expire" }
+      ]
+    }
+  ],
+  "related": ["compute-app-service-landing", "messaging-queues-and-topics", "observability-metrics-logs-traces"]
+}

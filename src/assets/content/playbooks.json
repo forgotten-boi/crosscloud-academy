@@ -1,0 +1,189 @@
+[
+  {
+    "id": "pb-landing-zone",
+    "title": "Wave zero: the landing zone",
+    "summary": "Everything that must exist before the first workload arrives. Getting this wrong is expensive to fix once things depend on it.",
+    "audience": "Platform or lead engineer setting up a new AWS estate",
+    "phases": [
+      {
+        "title": "Accounts and organisation",
+        "summary": "The structure that everything else inherits.",
+        "tasks": [
+          { "id": "lz-org", "text": "AWS Organization created", "detail": "The management account runs no workloads — it exists to own the organisation and consolidate billing." },
+          { "id": "lz-root", "text": "Root user secured", "detail": "Hardware or virtual MFA, credentials stored offline, no day-to-day use. Same for every member account's root user." },
+          { "id": "lz-ous", "text": "OU structure decided", "detail": "At minimum: Workloads (with Prod and Non-Prod beneath), plus Security and Infrastructure." },
+          { "id": "lz-accounts", "text": "Accounts created per environment", "detail": "Production separate from everything else is the highest-value split." },
+          { "id": "lz-scp", "text": "Baseline SCPs attached", "detail": "Deny unused regions, deny disabling CloudTrail or GuardDuty, require tags on creation." }
+        ]
+      },
+      {
+        "title": "Identity",
+        "summary": "How humans and pipelines get in.",
+        "tasks": [
+          { "id": "lz-idc", "text": "IAM Identity Center enabled", "detail": "Federate from Entra ID if that is where your people are — reuse the existing joiner/leaver process." },
+          { "id": "lz-permsets", "text": "Permission sets defined", "detail": "Start with ReadOnly, Developer and Administrator. Refine once you see real usage." },
+          { "id": "lz-nokeys", "text": "IAM users prohibited by policy", "detail": "Document the exception process rather than relying on discipline." },
+          { "id": "lz-oidc", "text": "OIDC provider registered for CI", "detail": "GitHub Actions or Azure Pipelines federating into deploy roles, pinned to specific repos and branches." }
+        ]
+      },
+      {
+        "title": "Networking",
+        "summary": "Address space is the decision you cannot undo later.",
+        "tasks": [
+          { "id": "lz-cidr", "text": "CIDR allocation planned across all accounts", "detail": "No overlaps, anywhere. Overlapping ranges make peering and Transit Gateway impossible." },
+          { "id": "lz-vpc", "text": "VPC per environment, three tiers, ≥2 AZs", "detail": "Public, private and isolated subnets in each AZ." },
+          { "id": "lz-endpoints", "text": "Gateway endpoints for S3 and DynamoDB", "detail": "Free, and the largest easy cost saving there is." },
+          { "id": "lz-flowlogs", "text": "VPC Flow Logs enabled", "detail": "You will want them during the first connectivity incident, and they cannot be created retroactively." }
+        ]
+      },
+      {
+        "title": "Guardrails and visibility",
+        "summary": "The things you regret not having on day one.",
+        "tasks": [
+          { "id": "lz-cloudtrail", "text": "Organisation CloudTrail to a locked S3 bucket", "detail": "In the security account, with the bucket policy preventing deletion." },
+          { "id": "lz-config", "text": "AWS Config recording enabled", "detail": "Costs scale with change volume; scope it deliberately." },
+          { "id": "lz-guardduty", "text": "GuardDuty and Security Hub enabled org-wide", "detail": "Per region — use delegated administration so new accounts inherit it." },
+          { "id": "lz-budget", "text": "Budget and anomaly detection per account", "detail": "Forecast-based alerts catch problems before month end." },
+          { "id": "lz-tags", "text": "Tagging standard published and cost allocation tags activated", "detail": "Activation is not retroactive. Do it now." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pb-app-migration",
+    "title": "Migrating one application",
+    "summary": "The per-workload checklist, from inventory through to a reversible cutover.",
+    "audience": "The team that owns the application",
+    "phases": [
+      {
+        "title": "Understand what you have",
+        "summary": "Cheap surprises now, expensive surprises during cutover.",
+        "tasks": [
+          { "id": "am-inventory", "text": "Every Azure resource the app uses is listed", "detail": "Include the ones nobody remembers creating." },
+          { "id": "am-deps", "text": "Inbound and outbound dependencies mapped", "detail": "Validate with network flow data, not just with architecture diagrams." },
+          { "id": "am-endpoints", "text": "Repositories searched for hardcoded Azure endpoints", "detail": "Grep for .azurewebsites.net, .blob.core.windows.net, .database.windows.net, .servicebus.windows.net." },
+          { "id": "am-identities", "text": "Every managed identity and service principal mapped to a planned IAM role", "detail": "Note what each is actually permitted to do today." },
+          { "id": "am-jobs", "text": "Scheduled work found", "detail": "Automation runbooks, Logic Apps, WebJobs, and scheduled tasks on VMs." },
+          { "id": "am-allowlist", "text": "Partner IP allowlists identified", "detail": "Changing someone else's firewall has their lead time, not yours. Start early." }
+        ]
+      },
+      {
+        "title": "Decide the target",
+        "summary": "Choose deliberately; this determines how much you rewrite.",
+        "tasks": [
+          { "id": "am-strategy", "text": "Strategy chosen per component (retire, rehost, replatform, refactor)", "detail": "Retire first — the cheapest migration is the one you do not do." },
+          { "id": "am-compute", "text": "Compute target chosen", "detail": "App Runner, Beanstalk, ECS Fargate, EKS or Lambda — see the App Service landing topic." },
+          { "id": "am-data", "text": "Data target chosen and the model change understood", "detail": "Cosmos DB to DynamoDB is a redesign; flag it as such in the estimate." },
+          { "id": "am-norefactor", "text": "Refactoring explicitly deferred where not forced", "detail": "Do not combine a migration and an architecture change unless the mapping forces it." }
+        ]
+      },
+      {
+        "title": "Build",
+        "summary": "The AWS side, ready before any traffic arrives.",
+        "tasks": [
+          { "id": "am-iac", "text": "Infrastructure defined in IaC", "detail": "No console-created resources — they have no lifecycle and no owner." },
+          { "id": "am-roles", "text": "IAM roles created with scoped policies", "detail": "Generate from real activity with Access Analyzer rather than guessing." },
+          { "id": "am-secrets", "text": "Secrets in Secrets Manager, config in Parameter Store", "detail": "Injected by the platform where possible." },
+          { "id": "am-pipeline", "text": "Pipeline deploys to AWS via OIDC", "detail": "Keep the existing CI system; change only the credentials and the deploy step." },
+          { "id": "am-observability", "text": "Logs, metrics and alarms live before cutover", "detail": "Structured JSON logs, retention set, alarms on the platform metrics." }
+        ]
+      },
+      {
+        "title": "Cut over",
+        "summary": "Reversible, in daylight, with criteria agreed in advance.",
+        "tasks": [
+          { "id": "am-parallel", "text": "Running in parallel with production traffic mirrored or shadowed", "detail": "Where feasible — it catches the differences a test suite will not." },
+          { "id": "am-dualwrite", "text": "Dual-write in place for stateful components", "detail": "This is what makes the switch reversible." },
+          { "id": "am-rehearse", "text": "Cutover rehearsed end to end in a lower environment", "detail": "With the same steps and the same stopwatch." },
+          { "id": "am-criteria", "text": "Success and rollback criteria written down, with a named decision maker", "detail": "Decide in advance what 'it is going badly' looks like." },
+          { "id": "am-dns", "text": "Traffic shifted gradually by weighted DNS", "detail": "Not a single hard switch." },
+          { "id": "am-soak", "text": "Soak period covers the slowest access pattern", "detail": "Monthly reports and quarterly exports need a month or a quarter." },
+          { "id": "am-decom", "text": "Source kept read-only, with a diarised decommission date", "detail": "Do not delete anything on cutover day." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pb-dev-onboarding",
+    "title": "Onboarding a developer to AWS",
+    "summary": "What one developer needs in their first two days to be productive rather than blocked.",
+    "audience": "Team lead onboarding an Azure-experienced developer",
+    "phases": [
+      {
+        "title": "Access",
+        "summary": "Working credentials, understood.",
+        "tasks": [
+          { "id": "do-idc", "text": "Identity Center account with the right permission sets", "detail": "Including a sandbox account they can break." },
+          { "id": "do-cli", "text": "AWS CLI v2 installed and an SSO profile configured", "detail": "`aws configure sso`, then `aws sso login`." },
+          { "id": "do-verify", "text": "`aws sts get-caller-identity` works", "detail": "And they know to run it before anything destructive." },
+          { "id": "do-region", "text": "Default region set, and they know the console is region-scoped", "detail": "Prevents the first 'my resource vanished' support ticket." }
+        ]
+      },
+      {
+        "title": "Mental model",
+        "summary": "The half-dozen ideas that prevent most early confusion.",
+        "tasks": [
+          { "id": "do-noresource", "text": "There are no resource groups — grouping is tags, lifecycle is stacks", "detail": "" },
+          { "id": "do-roles", "text": "Managed identity is an IAM role; never create an IAM user", "detail": "" },
+          { "id": "do-arn", "text": "Can read an ARN and knows bucket vs bucket/* ", "detail": "This alone prevents a category of S3 permission bugs." },
+          { "id": "do-subnet", "text": "Knows subnets are AZ-scoped and 'public' means a route to an IGW", "detail": "" },
+          { "id": "do-chain", "text": "Knows the credential provider chain and that stale env vars win", "detail": "" }
+        ]
+      },
+      {
+        "title": "Tooling",
+        "summary": "Set up once, used daily.",
+        "tasks": [
+          { "id": "do-sdk", "text": "Comfortable with the SDK command pattern and paginators", "detail": "And knows to construct clients at module scope." },
+          { "id": "do-iac", "text": "Can deploy the team's IaC to their sandbox", "detail": "CDK bootstrap done, or Terraform state configured." },
+          { "id": "do-logs", "text": "Knows `aws logs tail --follow` and a Logs Insights query", "detail": "The two most-used observability commands." },
+          { "id": "do-ssm", "text": "Can open a Session Manager session and forward a database port", "detail": "Removes the temptation to make things public." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pb-production-readiness",
+    "title": "Production readiness review",
+    "summary": "What to check before an AWS workload takes real traffic.",
+    "audience": "Anyone signing off a go-live",
+    "phases": [
+      {
+        "title": "Security",
+        "summary": "",
+        "tasks": [
+          { "id": "pr-nokeys", "text": "No static access keys anywhere in the workload", "detail": "Roles only. Check images, config and CI secrets." },
+          { "id": "pr-leastpriv", "text": "IAM policies scoped, generated from real activity", "detail": "No AdministratorAccess on the workload's roles." },
+          { "id": "pr-secrets", "text": "Secrets in Secrets Manager with rotation tested", "detail": "Including that the application survives a rotation." },
+          { "id": "pr-encryption", "text": "Encryption at rest on every data store, with KMS permissions granted", "detail": "" },
+          { "id": "pr-public", "text": "No public S3 buckets; public content via CloudFront with OAC", "detail": "" },
+          { "id": "pr-sg", "text": "Security groups reference other groups, not broad CIDRs", "detail": "" }
+        ]
+      },
+      {
+        "title": "Resilience",
+        "summary": "",
+        "tasks": [
+          { "id": "pr-multiaz", "text": "Compute and data span at least two AZs", "detail": "RDS Multi-AZ, ASG or ECS service across subnets in different zones." },
+          { "id": "pr-health", "text": "Load balancer health checks point at a real readiness endpoint", "detail": "Not `/`, which may 404 on an API." },
+          { "id": "pr-dlq", "text": "Every queue and async invocation has a DLQ, alarmed on depth", "detail": "" },
+          { "id": "pr-idempotent", "text": "Message consumers are idempotent", "detail": "At-least-once delivery is the contract everywhere." },
+          { "id": "pr-backup", "text": "Backups configured and a restore actually tested", "detail": "An untested backup is a hypothesis." },
+          { "id": "pr-limits", "text": "Service quotas checked against projected peak", "detail": "Lambda concurrency, ENIs per region, RDS connections." }
+        ]
+      },
+      {
+        "title": "Operability",
+        "summary": "",
+        "tasks": [
+          { "id": "pr-logs", "text": "Structured JSON logs with correlation ids", "detail": "" },
+          { "id": "pr-retention", "text": "Retention set on every log group", "detail": "The default is never expire." },
+          { "id": "pr-alarms", "text": "Alarms on error rate, latency and saturation, with missing-data treatment set", "detail": "" },
+          { "id": "pr-runbook", "text": "Runbook exists and on-call has read it", "detail": "From 'alarm fired' to 'here are the relevant logs'." },
+          { "id": "pr-rollback", "text": "Rollback path tested, not assumed", "detail": "Ideally automatic on a deployment alarm." },
+          { "id": "pr-tags", "text": "Everything tagged per the standard", "detail": "Cost attribution and backup selection both depend on it." }
+        ]
+      }
+    ]
+  }
+]
