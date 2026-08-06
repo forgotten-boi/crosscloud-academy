@@ -1,11 +1,19 @@
 {
   "id": "storage-blob-to-s3",
   "domainId": "storage",
+  "direction": "azure-to-aws",
   "title": "Blob Storage to S3",
   "subtitle": "The migration you will do first, and the flat namespace that changes your code",
   "difficulty": "beginner",
   "readingMinutes": 12,
-  "tags": ["blob", "s3", "presigned", "sdk", "lifecycle", "cors"],
+  "tags": [
+    "blob",
+    "s3",
+    "presigned",
+    "sdk",
+    "lifecycle",
+    "cors"
+  ],
   "order": 1,
   "sections": [
     {
@@ -110,29 +118,86 @@
     {
       "kind": "table",
       "heading": "Feature translation",
-      "columns": ["Azure", "AWS", "Note"],
+      "columns": [
+        "Azure",
+        "AWS",
+        "Note"
+      ],
       "rows": [
-        ["Soft delete", "Versioning (+ MFA delete)", "Versioning also protects against overwrite, not just delete"],
-        ["Blob versioning", "S3 Versioning", "Old versions are billed — pair with a lifecycle rule"],
-        ["Lifecycle management policy", "S3 Lifecycle configuration", "Same idea; transitions and expirations by prefix or tag"],
-        ["Immutable blob storage / legal hold", "S3 Object Lock", "Must be enabled at bucket creation — cannot be added later"],
-        ["Change feed", "S3 Event Notifications → EventBridge/SQS/Lambda", "Push rather than pull"],
-        ["Static website hosting", "S3 website endpoint, or CloudFront + OAC", "CloudFront is the right answer for anything public"],
-        ["Storage account firewall", "Bucket policy with aws:SourceVpce or aws:SourceIp", "Plus Block Public Access"],
-        ["AzCopy", "aws s3 sync / AWS DataSync", "DataSync for large one-off transfers"]
+        [
+          "Soft delete",
+          "Versioning (+ MFA delete)",
+          "Versioning also protects against overwrite, not just delete"
+        ],
+        [
+          "Blob versioning",
+          "S3 Versioning",
+          "Old versions are billed — pair with a lifecycle rule"
+        ],
+        [
+          "Lifecycle management policy",
+          "S3 Lifecycle configuration",
+          "Same idea; transitions and expirations by prefix or tag"
+        ],
+        [
+          "Immutable blob storage / legal hold",
+          "S3 Object Lock",
+          "Must be enabled at bucket creation — cannot be added later"
+        ],
+        [
+          "Change feed",
+          "S3 Event Notifications → EventBridge/SQS/Lambda",
+          "Push rather than pull"
+        ],
+        [
+          "Static website hosting",
+          "S3 website endpoint, or CloudFront + OAC",
+          "CloudFront is the right answer for anything public"
+        ],
+        [
+          "Storage account firewall",
+          "Bucket policy with aws:SourceVpce or aws:SourceIp",
+          "Plus Block Public Access"
+        ],
+        [
+          "AzCopy",
+          "aws s3 sync / AWS DataSync",
+          "DataSync for large one-off transfers"
+        ]
       ]
     },
     {
       "kind": "checklist",
       "heading": "Bucket setup checklist",
       "items": [
-        { "id": "bpa", "text": "Block Public Access left enabled" },
-        { "id": "encryption", "text": "Default encryption configured (SSE-S3, or SSE-KMS where you need key control)" },
-        { "id": "versioning", "text": "Versioning enabled where data loss matters, with a lifecycle rule to expire old versions" },
-        { "id": "lifecycle", "text": "Lifecycle rules for tiering and for aborting incomplete multipart uploads" },
-        { "id": "cors", "text": "CORS configured if browsers talk to the bucket directly" },
-        { "id": "endpoint", "text": "Gateway VPC endpoint added so traffic from private subnets avoids the NAT gateway" },
-        { "id": "cloudfront", "text": "Public content served through CloudFront with Origin Access Control" }
+        {
+          "id": "bpa",
+          "text": "Block Public Access left enabled"
+        },
+        {
+          "id": "encryption",
+          "text": "Default encryption configured (SSE-S3, or SSE-KMS where you need key control)"
+        },
+        {
+          "id": "versioning",
+          "text": "Versioning enabled where data loss matters, with a lifecycle rule to expire old versions"
+        },
+        {
+          "id": "lifecycle",
+          "text": "Lifecycle rules for tiering and for aborting incomplete multipart uploads"
+        },
+        {
+          "id": "cors",
+          "text": "CORS configured if browsers talk to the bucket directly"
+        },
+        {
+          "id": "endpoint",
+          "text": "Gateway VPC endpoint added so traffic from private subnets avoids the NAT gateway"
+        },
+        {
+          "id": "cloudfront",
+          "text": "Public content served through CloudFront with Origin Access Control"
+        }
       ]
     },
     {
@@ -145,5 +210,9 @@
       ]
     }
   ],
-  "related": ["storage-moving-the-data", "appdev-sdk-idioms", "foundations-arns-and-ids"]
+  "related": [
+    "storage-moving-the-data",
+    "appdev-sdk-idioms",
+    "foundations-arns-and-ids"
+  ]
 }

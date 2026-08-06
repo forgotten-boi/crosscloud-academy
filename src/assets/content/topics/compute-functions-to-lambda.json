@@ -1,11 +1,19 @@
 {
   "id": "compute-functions-to-lambda",
   "domainId": "compute",
+  "direction": "azure-to-aws",
   "title": "Azure Functions to Lambda",
   "subtitle": "Life without bindings, and what replaces each trigger",
   "difficulty": "intermediate",
   "readingMinutes": 12,
-  "tags": ["functions", "lambda", "serverless", "triggers", "bindings", "cold start"],
+  "tags": [
+    "functions",
+    "lambda",
+    "serverless",
+    "triggers",
+    "bindings",
+    "cold start"
+  ],
   "order": 3,
   "sections": [
     {
@@ -47,18 +55,62 @@
     {
       "kind": "table",
       "heading": "Trigger by trigger",
-      "columns": ["Azure trigger", "Lambda event source", "Notes"],
+      "columns": [
+        "Azure trigger",
+        "Lambda event source",
+        "Notes"
+      ],
       "rows": [
-        ["HTTP trigger", "API Gateway, Lambda Function URL, or an ALB target", "Function URLs are the simplest — a direct HTTPS endpoint with no gateway"],
-        ["Timer trigger", "EventBridge Scheduler (or a rule with a cron/rate expression)", "Scheduler is the newer, more capable option"],
-        ["Queue trigger (Storage Queue)", "SQS event source mapping", "Batch semantics; enable partial batch failures"],
-        ["Service Bus trigger", "SQS event source mapping", "Sessions become FIFO message groups"],
-        ["Blob trigger", "S3 event notification → Lambda, or EventBridge", "S3 events are more reliable than the old blob polling trigger"],
-        ["Event Hub trigger", "Kinesis event source mapping", "Shard-based parallelism; checkpointing is handled for you"],
-        ["Event Grid trigger", "EventBridge rule with a Lambda target", "Very close match"],
-        ["Cosmos DB change feed trigger", "DynamoDB Streams event source mapping", "Same idea, different data model"],
-        ["Durable Functions orchestration", "Step Functions", "A rewrite, not a port — see the mapping entry"],
-        ["SignalR trigger", "API Gateway WebSocket + your own connection store", "No managed equivalent"]
+        [
+          "HTTP trigger",
+          "API Gateway, Lambda Function URL, or an ALB target",
+          "Function URLs are the simplest — a direct HTTPS endpoint with no gateway"
+        ],
+        [
+          "Timer trigger",
+          "EventBridge Scheduler (or a rule with a cron/rate expression)",
+          "Scheduler is the newer, more capable option"
+        ],
+        [
+          "Queue trigger (Storage Queue)",
+          "SQS event source mapping",
+          "Batch semantics; enable partial batch failures"
+        ],
+        [
+          "Service Bus trigger",
+          "SQS event source mapping",
+          "Sessions become FIFO message groups"
+        ],
+        [
+          "Blob trigger",
+          "S3 event notification → Lambda, or EventBridge",
+          "S3 events are more reliable than the old blob polling trigger"
+        ],
+        [
+          "Event Hub trigger",
+          "Kinesis event source mapping",
+          "Shard-based parallelism; checkpointing is handled for you"
+        ],
+        [
+          "Event Grid trigger",
+          "EventBridge rule with a Lambda target",
+          "Very close match"
+        ],
+        [
+          "Cosmos DB change feed trigger",
+          "DynamoDB Streams event source mapping",
+          "Same idea, different data model"
+        ],
+        [
+          "Durable Functions orchestration",
+          "Step Functions",
+          "A rewrite, not a port — see the mapping entry"
+        ],
+        [
+          "SignalR trigger",
+          "API Gateway WebSocket + your own connection store",
+          "No managed equivalent"
+        ]
       ]
     },
     {
@@ -96,16 +148,44 @@
       "kind": "checklist",
       "heading": "Porting checklist",
       "items": [
-        { "id": "bindings", "text": "Every output binding rewritten as an explicit SDK call" },
-        { "id": "batch", "text": "Batch handling and partial batch failure reporting in place for queue and stream sources" },
-        { "id": "idempotent", "text": "Handlers are idempotent — at-least-once delivery is the norm" },
-        { "id": "dlq", "text": "A dead-letter queue or on-failure destination configured" },
-        { "id": "timeout", "text": "Timeout set deliberately; the default is rarely right" },
-        { "id": "concurrency", "text": "Reserved concurrency considered where a downstream can be overwhelmed" },
-        { "id": "clients", "text": "SDK clients hoisted to module scope" },
-        { "id": "retention", "text": "Log group retention set — it defaults to never expire" }
+        {
+          "id": "bindings",
+          "text": "Every output binding rewritten as an explicit SDK call"
+        },
+        {
+          "id": "batch",
+          "text": "Batch handling and partial batch failure reporting in place for queue and stream sources"
+        },
+        {
+          "id": "idempotent",
+          "text": "Handlers are idempotent — at-least-once delivery is the norm"
+        },
+        {
+          "id": "dlq",
+          "text": "A dead-letter queue or on-failure destination configured"
+        },
+        {
+          "id": "timeout",
+          "text": "Timeout set deliberately; the default is rarely right"
+        },
+        {
+          "id": "concurrency",
+          "text": "Reserved concurrency considered where a downstream can be overwhelmed"
+        },
+        {
+          "id": "clients",
+          "text": "SDK clients hoisted to module scope"
+        },
+        {
+          "id": "retention",
+          "text": "Log group retention set — it defaults to never expire"
+        }
       ]
     }
   ],
-  "related": ["compute-app-service-landing", "messaging-queues-and-topics", "observability-metrics-logs-traces"]
+  "related": [
+    "compute-app-service-landing",
+    "messaging-queues-and-topics",
+    "observability-metrics-logs-traces"
+  ]
 }

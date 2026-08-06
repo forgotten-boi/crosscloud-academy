@@ -1,11 +1,19 @@
 {
   "id": "observability-metrics-logs-traces",
   "domainId": "observability",
+  "direction": "azure-to-aws",
   "title": "Replacing Application Insights",
   "subtitle": "Assembling metrics, logs and traces when there is no single APM product",
   "difficulty": "intermediate",
   "readingMinutes": 13,
-  "tags": ["application insights", "cloudwatch", "x-ray", "opentelemetry", "emf", "cost"],
+  "tags": [
+    "application insights",
+    "cloudwatch",
+    "x-ray",
+    "opentelemetry",
+    "emf",
+    "cost"
+  ],
   "order": 1,
   "sections": [
     {
@@ -21,16 +29,52 @@
     {
       "kind": "table",
       "heading": "Where each capability now lives",
-      "columns": ["Application Insights feature", "AWS equivalent", "Effort"],
+      "columns": [
+        "Application Insights feature",
+        "AWS equivalent",
+        "Effort"
+      ],
       "rows": [
-        ["Request and dependency telemetry", "OpenTelemetry via ADOT → X-Ray + Application Signals", "Instrumentation setup required"],
-        ["Exception aggregation", "Structured logs + CloudWatch Logs Insights, or a metric filter", "You define the aggregation"],
-        ["Live Metrics Stream", "No equivalent", "Nearest is a CloudWatch dashboard on 1-minute metrics"],
-        ["Application Map", "X-Ray service map", "Comes with tracing"],
-        ["Custom events / metrics", "CloudWatch custom metrics, or Embedded Metric Format", "EMF is cheaper and easier"],
-        ["KQL over telemetry", "CloudWatch Logs Insights", "Less expressive; structure your logs to compensate"],
-        ["Availability tests", "CloudWatch Synthetics canaries", "Comparable"],
-        ["Smart detection", "CloudWatch anomaly detection on metrics", "Per-metric, not automatic"]
+        [
+          "Request and dependency telemetry",
+          "OpenTelemetry via ADOT → X-Ray + Application Signals",
+          "Instrumentation setup required"
+        ],
+        [
+          "Exception aggregation",
+          "Structured logs + CloudWatch Logs Insights, or a metric filter",
+          "You define the aggregation"
+        ],
+        [
+          "Live Metrics Stream",
+          "No equivalent",
+          "Nearest is a CloudWatch dashboard on 1-minute metrics"
+        ],
+        [
+          "Application Map",
+          "X-Ray service map",
+          "Comes with tracing"
+        ],
+        [
+          "Custom events / metrics",
+          "CloudWatch custom metrics, or Embedded Metric Format",
+          "EMF is cheaper and easier"
+        ],
+        [
+          "KQL over telemetry",
+          "CloudWatch Logs Insights",
+          "Less expressive; structure your logs to compensate"
+        ],
+        [
+          "Availability tests",
+          "CloudWatch Synthetics canaries",
+          "Comparable"
+        ],
+        [
+          "Smart detection",
+          "CloudWatch anomaly detection on metrics",
+          "Per-metric, not automatic"
+        ]
       ]
     },
     {
@@ -131,15 +175,40 @@
       "kind": "checklist",
       "heading": "Checklist",
       "items": [
-        { "id": "json", "text": "All application logs are structured JSON with a correlation id" },
-        { "id": "retention", "text": "Every log group has an explicit retention policy" },
-        { "id": "dims", "text": "No high-cardinality values in metric dimensions" },
-        { "id": "alarms", "text": "Alarms on platform metrics, with missing-data treatment set deliberately" },
-        { "id": "dlq", "text": "Alarm on dead-letter queue depth for every queue" },
-        { "id": "trace", "text": "Tracing strategy decided, with sampling understood" },
-        { "id": "runbook", "text": "A written path from 'alarm fired' to 'the relevant logs', not tribal knowledge" }
+        {
+          "id": "json",
+          "text": "All application logs are structured JSON with a correlation id"
+        },
+        {
+          "id": "retention",
+          "text": "Every log group has an explicit retention policy"
+        },
+        {
+          "id": "dims",
+          "text": "No high-cardinality values in metric dimensions"
+        },
+        {
+          "id": "alarms",
+          "text": "Alarms on platform metrics, with missing-data treatment set deliberately"
+        },
+        {
+          "id": "dlq",
+          "text": "Alarm on dead-letter queue depth for every queue"
+        },
+        {
+          "id": "trace",
+          "text": "Tracing strategy decided, with sampling understood"
+        },
+        {
+          "id": "runbook",
+          "text": "A written path from 'alarm fired' to 'the relevant logs', not tribal knowledge"
+        }
       ]
     }
   ],
-  "related": ["compute-functions-to-lambda", "operations-cost-model", "compute-app-service-landing"]
+  "related": [
+    "compute-functions-to-lambda",
+    "operations-cost-model",
+    "compute-app-service-landing"
+  ]
 }

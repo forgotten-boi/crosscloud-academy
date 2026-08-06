@@ -1,11 +1,20 @@
 {
   "id": "networking-vnet-to-vpc",
   "domainId": "networking",
+  "direction": "azure-to-aws",
   "title": "VNet to VPC",
   "subtitle": "Subnets pinned to zones, route tables you must write, and the NAT gateway bill",
   "difficulty": "intermediate",
   "readingMinutes": 13,
-  "tags": ["vnet", "vpc", "subnet", "route table", "nat", "igw", "endpoints"],
+  "tags": [
+    "vnet",
+    "vpc",
+    "subnet",
+    "route table",
+    "nat",
+    "igw",
+    "endpoints"
+  ],
   "order": 1,
   "sections": [
     {
@@ -18,16 +27,52 @@
     {
       "kind": "table",
       "heading": "The pieces a working VPC needs",
-      "columns": ["Component", "What it does", "Azure analogue"],
+      "columns": [
+        "Component",
+        "What it does",
+        "Azure analogue"
+      ],
       "rows": [
-        ["VPC", "The address space (a CIDR block)", "Virtual network"],
-        ["Subnet", "A slice of the CIDR, in exactly one AZ", "Subnet (but region-wide)"],
-        ["Internet gateway", "Attached to the VPC; makes internet routing possible", "Implicit"],
-        ["Route table", "Says where 0.0.0.0/0 and other prefixes go", "Implicit system routes"],
-        ["NAT gateway", "Outbound-only internet for private subnets", "Default outbound access / NAT gateway"],
-        ["VPC endpoints", "Private access to AWS services without the internet", "Service endpoints / Private Link"],
-        ["Security groups", "Stateful, instance-level allow rules", "NSG (partly)"],
-        ["Network ACLs", "Stateless, subnet-level allow and deny", "NSG (the other part)"]
+        [
+          "VPC",
+          "The address space (a CIDR block)",
+          "Virtual network"
+        ],
+        [
+          "Subnet",
+          "A slice of the CIDR, in exactly one AZ",
+          "Subnet (but region-wide)"
+        ],
+        [
+          "Internet gateway",
+          "Attached to the VPC; makes internet routing possible",
+          "Implicit"
+        ],
+        [
+          "Route table",
+          "Says where 0.0.0.0/0 and other prefixes go",
+          "Implicit system routes"
+        ],
+        [
+          "NAT gateway",
+          "Outbound-only internet for private subnets",
+          "Default outbound access / NAT gateway"
+        ],
+        [
+          "VPC endpoints",
+          "Private access to AWS services without the internet",
+          "Service endpoints / Private Link"
+        ],
+        [
+          "Security groups",
+          "Stateful, instance-level allow rules",
+          "NSG (partly)"
+        ],
+        [
+          "Network ACLs",
+          "Stateless, subnet-level allow and deny",
+          "NSG (the other part)"
+        ]
       ]
     },
     {
@@ -115,16 +160,44 @@
       "kind": "checklist",
       "heading": "VPC checklist",
       "items": [
-        { "id": "cidr", "text": "CIDR planned across all environments and accounts; no overlaps" },
-        { "id": "azs", "text": "At least two AZs, with public / private / isolated subnets in each" },
-        { "id": "eks", "text": "Subnets sized for pod IPs if EKS is likely" },
-        { "id": "routes", "text": "Route tables associated with every subnet — none left on the main table by accident" },
-        { "id": "endpoints", "text": "Gateway endpoints for S3 and DynamoDB in every private route table" },
-        { "id": "nat", "text": "NAT gateway count matched to the resilience requirement, and its cost understood" },
-        { "id": "flowlogs", "text": "VPC Flow Logs enabled — you will want them during the first connectivity incident" },
-        { "id": "iac", "text": "The whole thing defined in IaC; hand-built VPCs are impossible to reproduce" }
+        {
+          "id": "cidr",
+          "text": "CIDR planned across all environments and accounts; no overlaps"
+        },
+        {
+          "id": "azs",
+          "text": "At least two AZs, with public / private / isolated subnets in each"
+        },
+        {
+          "id": "eks",
+          "text": "Subnets sized for pod IPs if EKS is likely"
+        },
+        {
+          "id": "routes",
+          "text": "Route tables associated with every subnet — none left on the main table by accident"
+        },
+        {
+          "id": "endpoints",
+          "text": "Gateway endpoints for S3 and DynamoDB in every private route table"
+        },
+        {
+          "id": "nat",
+          "text": "NAT gateway count matched to the resilience requirement, and its cost understood"
+        },
+        {
+          "id": "flowlogs",
+          "text": "VPC Flow Logs enabled — you will want them during the first connectivity incident"
+        },
+        {
+          "id": "iac",
+          "text": "The whole thing defined in IaC; hand-built VPCs are impossible to reproduce"
+        }
       ]
     }
   ],
-  "related": ["networking-security-groups", "foundations-regions-and-zones", "operations-cost-model"]
+  "related": [
+    "networking-security-groups",
+    "foundations-regions-and-zones",
+    "operations-cost-model"
+  ]
 }

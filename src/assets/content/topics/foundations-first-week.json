@@ -1,11 +1,18 @@
 {
   "id": "foundations-first-week",
   "domainId": "foundations",
+  "direction": "azure-to-aws",
   "title": "Your first week on AWS",
   "subtitle": "The smallest set of things to get right before you build anything",
   "difficulty": "beginner",
   "readingMinutes": 7,
-  "tags": ["getting started", "account", "cli", "sso", "region"],
+  "tags": [
+    "getting started",
+    "account",
+    "cli",
+    "sso",
+    "region"
+  ],
   "order": 1,
   "sections": [
     {
@@ -98,25 +105,65 @@
       "kind": "checklist",
       "heading": "Week one checklist",
       "items": [
-        { "id": "root-mfa", "text": "MFA on the root user, credentials stored offline" },
-        { "id": "idc", "text": "IAM Identity Center enabled, at least one permission set assigned" },
-        { "id": "cli", "text": "AWS CLI v2 installed and an SSO profile working" },
-        { "id": "region", "text": "Default region set in the profile" },
-        { "id": "tags", "text": "Tagging standard agreed and cost allocation tags activated" },
-        { "id": "cloudtrail", "text": "CloudTrail trail writing to S3" },
-        { "id": "budget", "text": "AWS Budget with an email alert" },
-        { "id": "sandbox", "text": "A sandbox account developers can break things in" }
+        {
+          "id": "root-mfa",
+          "text": "MFA on the root user, credentials stored offline"
+        },
+        {
+          "id": "idc",
+          "text": "IAM Identity Center enabled, at least one permission set assigned"
+        },
+        {
+          "id": "cli",
+          "text": "AWS CLI v2 installed and an SSO profile working"
+        },
+        {
+          "id": "region",
+          "text": "Default region set in the profile"
+        },
+        {
+          "id": "tags",
+          "text": "Tagging standard agreed and cost allocation tags activated"
+        },
+        {
+          "id": "cloudtrail",
+          "text": "CloudTrail trail writing to S3"
+        },
+        {
+          "id": "budget",
+          "text": "AWS Budget with an email alert"
+        },
+        {
+          "id": "sandbox",
+          "text": "A sandbox account developers can break things in"
+        }
       ]
     },
     {
       "kind": "links",
       "heading": "Where to read more",
       "links": [
-        { "label": "AWS CLI v2 SSO configuration", "url": "https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html", "cloud": "aws" },
-        { "label": "IAM Identity Center", "url": "https://docs.aws.amazon.com/singlesignon/latest/userguide/what-is.html", "cloud": "aws" },
-        { "label": "AWS security best practices in IAM", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html", "cloud": "aws" }
+        {
+          "label": "AWS CLI v2 SSO configuration",
+          "url": "https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html",
+          "cloud": "aws"
+        },
+        {
+          "label": "IAM Identity Center",
+          "url": "https://docs.aws.amazon.com/singlesignon/latest/userguide/what-is.html",
+          "cloud": "aws"
+        },
+        {
+          "label": "AWS security best practices in IAM",
+          "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html",
+          "cloud": "aws"
+        }
       ]
     }
   ],
-  "related": ["foundations-account-model", "appdev-credentials-in-code", "identity-model-shift"]
+  "related": [
+    "foundations-account-model",
+    "appdev-credentials-in-code",
+    "identity-model-shift"
+  ]
 }

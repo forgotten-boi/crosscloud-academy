@@ -5,6 +5,7 @@ import { Observable, catchError, map, of, shareReplay } from 'rxjs';
 import {
   CliCommand,
   ContentManifest,
+  Direction,
   Domain,
   GlossaryTerm,
   Playbook,
@@ -63,9 +64,15 @@ export class LocalContentRepository extends ContentRepository {
     return this.getServiceMappings().pipe(map((mappings) => mappings.find((m) => m.id === id)));
   }
 
-  getTopics(domainId?: string): Observable<TopicSummary[]> {
+  getTopics(domainId?: string, direction?: Direction): Observable<TopicSummary[]> {
     return this.file<TopicSummary[]>('topics-index.json').pipe(
-      map((topics) => (domainId ? topics.filter((t) => t.domainId === domainId) : topics)),
+      map((topics) =>
+        topics.filter(
+          (topic) =>
+            (!domainId || topic.domainId === domainId) &&
+            (!direction || topic.direction === direction),
+        ),
+      ),
       map((topics) => [...topics].sort((a, b) => a.order - b.order)),
     );
   }
@@ -105,7 +112,9 @@ export class LocalContentRepository extends ContentRepository {
         const candidates = entries.filter(
           (entry) =>
             (!filter?.types || filter.types.includes(entry.type)) &&
-            (!filter?.domainId || entry.domainId === filter.domainId),
+            (!filter?.domainId || entry.domainId === filter.domainId) &&
+            // Direction-neutral entries (mappings, commands, terms) always match.
+            (!filter?.direction || !entry.direction || entry.direction === filter.direction),
         );
 
         const results: SearchResult[] = [];

@@ -1,9 +1,11 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { IonIcon } from '@ionic/angular/standalone';
 
 import { CalloutTone, TopicSection } from '../core/models/content.models';
+import { DirectionService } from '../core/services/direction.service';
 import { ProgressService } from '../core/services/progress.service';
 import { CodeBlockComponent } from './code-block.component';
+import { orderSamples } from './orient';
 import { RichTextPipe } from './rich-text.pipe';
 
 const TONE_ICON: Record<CalloutTone, string> = {
@@ -57,22 +59,16 @@ const TONE_ICON: Record<CalloutTone, string> = {
             <h2 class="a2a-section-heading">{{ s.heading }}</h2>
           }
           <div class="compare">
-            <div class="column azure">
-              <h3>{{ s.azureTitle ?? 'Azure' }}</h3>
-              <ul>
-                @for (item of s.azure; track $index) {
-                  <li [innerHTML]="item | richText"></li>
-                }
-              </ul>
-            </div>
-            <div class="column aws">
-              <h3>{{ s.awsTitle ?? 'AWS' }}</h3>
-              <ul>
-                @for (item of s.aws; track $index) {
-                  <li [innerHTML]="item | richText"></li>
-                }
-              </ul>
-            </div>
+            @for (column of compareColumns(); track column.cloud) {
+              <div class="column" [class]="column.cloud">
+                <h3>{{ column.title }}</h3>
+                <ul>
+                  @for (item of column.items; track $index) {
+                    <li [innerHTML]="item | richText"></li>
+                  }
+                </ul>
+              </div>
+            }
           </div>
         }
 
@@ -83,7 +79,7 @@ const TONE_ICON: Record<CalloutTone, string> = {
           @if (s.note) {
             <p class="a2a-prose note" [innerHTML]="s.note | richText"></p>
           }
-          <app-code-block [samples]="s.samples" />
+          <app-code-block [samples]="orderedSamples()" />
         }
 
         @case ('steps') {
@@ -425,6 +421,32 @@ export class TopicSectionComponent {
   readonly scope = input.required<string>();
 
   protected readonly progress = inject(ProgressService);
+  private readonly direction = inject(DirectionService);
+
+  /** The reader's own cloud goes on the left, whichever way they are heading. */
+  protected readonly compareColumns = computed(() => {
+    const section = this.section();
+    if (section.kind !== 'compare') {
+      return [];
+    }
+
+    const azure = {
+      cloud: 'azure' as const,
+      title: section.azureTitle ?? 'Azure',
+      items: section.azure,
+    };
+    const aws = { cloud: 'aws' as const, title: section.awsTitle ?? 'AWS', items: section.aws };
+
+    return this.direction.isReversed() ? [aws, azure] : [azure, aws];
+  });
+
+  /** Likewise the familiar SDK is the default tab. */
+  protected readonly orderedSamples = computed(() => {
+    const section = this.section();
+    return section.kind === 'code'
+      ? orderSamples(section.samples, this.direction.direction())
+      : [];
+  });
 
   protected toneIcon(tone: CalloutTone): string {
     return TONE_ICON[tone];

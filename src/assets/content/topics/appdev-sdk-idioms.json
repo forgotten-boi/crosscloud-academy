@@ -1,11 +1,19 @@
 {
   "id": "appdev-sdk-idioms",
   "domainId": "appdev",
+  "direction": "azure-to-aws",
   "title": "Reading and writing AWS SDK code",
   "subtitle": "Commands, paginators, errors and retries in the SDK for JavaScript v3",
   "difficulty": "intermediate",
   "readingMinutes": 12,
-  "tags": ["sdk", "aws sdk v3", "pagination", "errors", "retries", "typescript"],
+  "tags": [
+    "sdk",
+    "aws sdk v3",
+    "pagination",
+    "errors",
+    "retries",
+    "typescript"
+  ],
   "order": 2,
   "sections": [
     {
@@ -131,29 +139,82 @@
     {
       "kind": "table",
       "heading": "Quick translation",
-      "columns": ["Azure SDK", "AWS SDK v3", "Note"],
+      "columns": [
+        "Azure SDK",
+        "AWS SDK v3",
+        "Note"
+      ],
       "rows": [
-        ["`client.method(args)`", "`client.send(new MethodCommand(args))`", "Enables tree-shaking"],
-        ["`for await (const x of client.listX())`", "`for await (const page of paginateListX(...))`", "Paginators yield pages, not items"],
-        ["`catch (e) { if (e.statusCode === 404) }`", "`catch (e) { if (e.name === 'NoSuchKey') }`", "Name, not status"],
-        ["`RestError.request.requestId`", "`error.$metadata.requestId`", "Log it"],
-        ["Retry options on client options", "`maxAttempts`, `retryMode`", "`adaptive` for bulk work"],
-        ["`@azure/identity` credential object", "Nothing — the chain is implicit", "Empty constructor"]
+        [
+          "`client.method(args)`",
+          "`client.send(new MethodCommand(args))`",
+          "Enables tree-shaking"
+        ],
+        [
+          "`for await (const x of client.listX())`",
+          "`for await (const page of paginateListX(...))`",
+          "Paginators yield pages, not items"
+        ],
+        [
+          "`catch (e) { if (e.statusCode === 404) }`",
+          "`catch (e) { if (e.name === 'NoSuchKey') }`",
+          "Name, not status"
+        ],
+        [
+          "`RestError.request.requestId`",
+          "`error.$metadata.requestId`",
+          "Log it"
+        ],
+        [
+          "Retry options on client options",
+          "`maxAttempts`, `retryMode`",
+          "`adaptive` for bulk work"
+        ],
+        [
+          "`@azure/identity` credential object",
+          "Nothing — the chain is implicit",
+          "Empty constructor"
+        ]
       ]
     },
     {
       "kind": "checklist",
       "heading": "Code review checklist",
       "items": [
-        { "id": "scope", "text": "Clients constructed at module scope, not per request" },
-        { "id": "doc", "text": "DynamoDB access uses DocumentClient, not raw attribute values" },
-        { "id": "pager", "text": "Every list operation uses a paginator" },
-        { "id": "batch", "text": "Batch APIs check for unprocessed or failed entries" },
-        { "id": "name", "text": "Errors matched by `name`, with requestId logged" },
-        { "id": "noretry", "text": "No hand-written retry loop wrapping SDK calls that already retry" },
-        { "id": "timeouts", "text": "Request timeouts set on latency-sensitive paths" }
+        {
+          "id": "scope",
+          "text": "Clients constructed at module scope, not per request"
+        },
+        {
+          "id": "doc",
+          "text": "DynamoDB access uses DocumentClient, not raw attribute values"
+        },
+        {
+          "id": "pager",
+          "text": "Every list operation uses a paginator"
+        },
+        {
+          "id": "batch",
+          "text": "Batch APIs check for unprocessed or failed entries"
+        },
+        {
+          "id": "name",
+          "text": "Errors matched by `name`, with requestId logged"
+        },
+        {
+          "id": "noretry",
+          "text": "No hand-written retry loop wrapping SDK calls that already retry"
+        },
+        {
+          "id": "timeouts",
+          "text": "Request timeouts set on latency-sensitive paths"
+        }
       ]
     }
   ],
-  "related": ["appdev-credentials-in-code", "storage-blob-to-s3", "data-cosmos-to-dynamodb"]
+  "related": [
+    "appdev-credentials-in-code",
+    "storage-blob-to-s3",
+    "data-cosmos-to-dynamodb"
+  ]
 }

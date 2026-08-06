@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { switchMap } from 'rxjs';
+import { combineLatest, switchMap } from 'rxjs';
 import { toObservable } from '@angular/core/rxjs-interop';
 import {
   IonBackButton,
@@ -14,6 +14,7 @@ import {
 
 import { ContentRepository } from '../../core/data/content.repository';
 import { Domain } from '../../core/models/content.models';
+import { DirectionService } from '../../core/services/direction.service';
 import { LOADING, Loadable, loadable } from '../../shared/loadable';
 import { MappingCardComponent } from '../../shared/mapping-card.component';
 import { NotFoundComponent } from '../../shared/not-found.component';
@@ -58,13 +59,21 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
 
         <p class="a2a-prose summary">{{ d.summary }}</p>
 
+        <h2 class="a2a-section-heading section">
+          Deep dives
+          <span class="count">{{ directionService.title() }}</span>
+        </h2>
         @if (topics().length) {
-          <h2 class="a2a-section-heading section">Deep dives</h2>
           <div class="list">
             @for (topic of topics(); track topic.id) {
               <app-topic-card [topic]="topic" />
             }
           </div>
+        } @else {
+          <p class="a2a-muted">
+            No deep dive for this area in the {{ directionService.title() }} direction yet.
+            The service mappings below describe the pairing either way.
+          </p>
         }
 
         @if (mappings().length) {
@@ -166,8 +175,12 @@ export class DomainPage {
 
   protected readonly missing = computed(() => this.state().state === 'missing');
 
+  protected readonly directionService = inject(DirectionService);
+
   protected readonly topics = toSignal(
-    this.domainId$.pipe(switchMap((id) => this.content.getTopics(id))),
+    combineLatest([this.domainId$, toObservable(this.directionService.direction)]).pipe(
+      switchMap(([id, direction]) => this.content.getTopics(id, direction)),
+    ),
     { initialValue: [] },
   );
 

@@ -1,7 +1,9 @@
-# Azure → AWS: a transition guide for developers
+# Azure ↔ AWS: a transition guide for developers
 
 An offline-first Ionic + Angular mobile app that answers two questions for a developer
-moving from Azure to AWS: *what is this called over there*, and *what actually changes*.
+moving between the two clouds: *what is this called over there*, and *what actually
+changes*. It works in **both directions** — a switch at the top of the app reorients the
+whole guide.
 
 Everything ships inside the app — no network calls, no accounts, no backend. The content
 layer is deliberately built so that a future API can replace the bundled JSON without
@@ -11,14 +13,37 @@ touching a single component.
 
 | | |
 |---|---|
-| **99 service mappings** | Azure ↔ AWS pairings across 12 areas, each rated `direct` / `close` / `partial` / `none` with the key differences and the gotchas |
-| **29 deep dives** | Long-form topics with side-by-side code (Azure SDK vs AWS SDK v3), comparison tables, step sequences and checklists |
-| **72 CLI translations** | `az …` paired with its `aws …` equivalent, grouped by task |
-| **88 glossary terms** | AWS vocabulary with the Azure term it replaces |
+| **99 service mappings** | Azure ↔ AWS pairings across 12 areas, each rated `direct` / `close` / `partial` / `none`, with key differences and **direction-specific framing on all 99** |
+| **42 deep dives** | 29 written Azure → AWS, 13 written AWS → Azure, with side-by-side code, comparison tables, step sequences and checklists |
+| **72 CLI translations** | `az …` paired with its `aws …` equivalent, source cloud shown first |
+| **88 glossary terms** | Each cloud's vocabulary with the other's equivalent |
 | **4 playbooks** | Landing zone, app migration, developer onboarding, production readiness — with checkbox state that persists |
-| **Full-text search** | One query across every content type |
+| **Full-text search** | One query across every content type, filtered to the active direction |
 
-Bookmarks, reading progress and checklist ticks are stored on the device.
+Bookmarks, reading progress, checklist ticks and the chosen direction are stored on the
+device.
+
+## The direction switch
+
+Service pairings are symmetric — Blob Storage and S3 are the same two things whichever
+side you start from — so one catalogue serves both journeys. What flips is presentation
+and framing:
+
+- **Mapping cards and detail pages** put the source cloud first and re-sort by the name
+  the reader already knows.
+- **Every mapping carries a `reverse` block**: a summary written from the other side, plus
+  gotchas where the reverse journey has traps of its own. Key differences are *not*
+  duplicated — they are statements about how two services differ and read correctly
+  either way.
+- **CLI rows** show the source cloud's command first.
+- **Comparison blocks and code samples** inside topics put the reader's own cloud on the
+  left, so the familiar one is the default tab.
+- **Glossary** defaults to the vocabulary of the cloud being moved *to*.
+- **Topics are direction-specific** and lists filter accordingly. Where an area has no
+  deep dive for the active direction, the page says so rather than rendering empty.
+
+`DirectionService` is the single source of truth; `shared/orient.ts` does the flipping
+once so no component contains an `if (direction === …)` around which cloud goes first.
 
 ## Running it
 
@@ -126,9 +151,11 @@ src/assets/content/
 it**, failing the build on a dangling reference:
 
 - a topic in the index with no file, or a file not in the index
-- a mapping pointing at a topic that does not exist
+- a mapping pointing at a topic (forward or reverse) that does not exist
 - a `related` link to an unknown topic
 - anything referencing an unknown domain
+- a topic with a missing or invalid `direction`
+- a topic whose `direction` differs between the index and the topic file
 
 It runs automatically via `prebuild`, so a broken cross-reference cannot reach a
 production build.
@@ -169,6 +196,19 @@ as component inputs via `withComponentInputBinding()`.
 
 - Content is authored, not generated — it reflects the state of both platforms as
   written and will need review as services change.
+- The two directions are not symmetric in depth: 29 deep dives Azure → AWS against 13
+  AWS → Azure (one per area). All 99 mappings, the CLI sheet and the glossary serve both
+  directions fully.
+- Playbooks are written from the Azure → AWS side. They are largely direction-neutral
+  (landing zone, production readiness) but the wording assumes AWS is the target.
+- Deep links (`/topic/…`) need SPA fallback from whatever serves the app. Capacitor's
+  WebView handles this; a plain static host does not.
 - No native project is checked in; `npx cap add android` is a prerequisite for a device
   build.
 - The scaffold's Karma/Jasmine test setup is present but unused — there are no unit tests.
+
+## Project changes worth knowing about
+
+- `angular.json`: the `anyComponentStyle` budget was raised from 2 kB / 4 kB to
+  6 kB / 10 kB. Pages use inline component styles and the default budget is tuned for
+  external stylesheets.

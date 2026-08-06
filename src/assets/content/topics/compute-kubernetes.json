@@ -1,11 +1,19 @@
 {
   "id": "compute-kubernetes",
   "domainId": "compute",
+  "direction": "azure-to-aws",
   "title": "AKS to EKS",
   "subtitle": "Same Kubernetes, different identity, networking and node management",
   "difficulty": "advanced",
   "readingMinutes": 11,
-  "tags": ["aks", "eks", "kubernetes", "irsa", "cni", "karpenter"],
+  "tags": [
+    "aks",
+    "eks",
+    "kubernetes",
+    "irsa",
+    "cni",
+    "karpenter"
+  ],
   "order": 4,
   "sections": [
     {
@@ -18,12 +26,32 @@
     {
       "kind": "table",
       "heading": "The four things that change",
-      "columns": ["Concern", "AKS", "EKS"],
+      "columns": [
+        "Concern",
+        "AKS",
+        "EKS"
+      ],
       "rows": [
-        ["Pod identity", "Workload identity — a service account annotated with a client id", "EKS Pod Identity (newer, simpler) or IRSA — a service account annotated with a role ARN"],
-        ["Pod networking", "Azure CNI or kubenet", "AWS VPC CNI — pods get real VPC IPs from the subnet"],
-        ["Ingress", "Application Gateway Ingress Controller or NGINX", "AWS Load Balancer Controller, which must be installed"],
-        ["Nodes", "Node pools", "Managed node groups, self-managed nodes, Karpenter, or Fargate profiles"]
+        [
+          "Pod identity",
+          "Workload identity — a service account annotated with a client id",
+          "EKS Pod Identity (newer, simpler) or IRSA — a service account annotated with a role ARN"
+        ],
+        [
+          "Pod networking",
+          "Azure CNI or kubenet",
+          "AWS VPC CNI — pods get real VPC IPs from the subnet"
+        ],
+        [
+          "Ingress",
+          "Application Gateway Ingress Controller or NGINX",
+          "AWS Load Balancer Controller, which must be installed"
+        ],
+        [
+          "Nodes",
+          "Node pools",
+          "Managed node groups, self-managed nodes, Karpenter, or Fargate profiles"
+        ]
       ]
     },
     {
@@ -111,16 +139,44 @@
       "kind": "checklist",
       "heading": "Migration checklist",
       "items": [
-        { "id": "identity", "text": "Pod identity strategy chosen — Pod Identity for new work, IRSA where cross-account is needed" },
-        { "id": "cidr", "text": "Subnet sizing recalculated for pod IPs, or prefix delegation enabled" },
-        { "id": "lbc", "text": "AWS Load Balancer Controller installed and subnets tagged for discovery" },
-        { "id": "storage", "text": "StorageClass switched to EBS CSI or EFS CSI; the driver add-on installed" },
-        { "id": "secrets", "text": "Secrets strategy decided — external-secrets, the Secrets Store CSI driver, or SDK reads" },
-        { "id": "nodes", "text": "Node strategy decided: managed node groups, Karpenter, or Fargate profiles" },
-        { "id": "clusters", "text": "Cluster count reconsidered given the per-cluster control plane charge" },
-        { "id": "observability", "text": "Container Insights or an ADOT collector configured for metrics and logs" }
+        {
+          "id": "identity",
+          "text": "Pod identity strategy chosen — Pod Identity for new work, IRSA where cross-account is needed"
+        },
+        {
+          "id": "cidr",
+          "text": "Subnet sizing recalculated for pod IPs, or prefix delegation enabled"
+        },
+        {
+          "id": "lbc",
+          "text": "AWS Load Balancer Controller installed and subnets tagged for discovery"
+        },
+        {
+          "id": "storage",
+          "text": "StorageClass switched to EBS CSI or EFS CSI; the driver add-on installed"
+        },
+        {
+          "id": "secrets",
+          "text": "Secrets strategy decided — external-secrets, the Secrets Store CSI driver, or SDK reads"
+        },
+        {
+          "id": "nodes",
+          "text": "Node strategy decided: managed node groups, Karpenter, or Fargate profiles"
+        },
+        {
+          "id": "clusters",
+          "text": "Cluster count reconsidered given the per-cluster control plane charge"
+        },
+        {
+          "id": "observability",
+          "text": "Container Insights or an ADOT collector configured for metrics and logs"
+        }
       ]
     }
   ],
-  "related": ["compute-app-service-landing", "networking-vnet-to-vpc", "identity-workload-credentials"]
+  "related": [
+    "compute-app-service-landing",
+    "networking-vnet-to-vpc",
+    "identity-workload-credentials"
+  ]
 }

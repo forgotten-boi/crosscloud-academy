@@ -6,6 +6,7 @@ import { environment } from '../../../environments/environment';
 import {
   CliCommand,
   ContentManifest,
+  Direction,
   Domain,
   GlossaryTerm,
   Playbook,
@@ -66,8 +67,14 @@ export class ApiContentRepository extends ContentRepository {
       .pipe(catchError(() => of(undefined)));
   }
 
-  getTopics(domainId?: string): Observable<TopicSummary[]> {
-    const params = domainId ? new HttpParams().set('domainId', domainId) : undefined;
+  getTopics(domainId?: string, direction?: Direction): Observable<TopicSummary[]> {
+    let params = new HttpParams();
+    if (domainId) {
+      params = params.set('domainId', domainId);
+    }
+    if (direction) {
+      params = params.set('direction', direction);
+    }
     return this.http.get<TopicSummary[]>(`${this.baseUrl}/topics`, { params });
   }
 
@@ -103,6 +110,9 @@ export class ApiContentRepository extends ContentRepository {
     let params = new HttpParams().set('q', query);
     if (filter?.domainId) {
       params = params.set('domainId', filter.domainId);
+    }
+    if (filter?.direction) {
+      params = params.set('direction', filter.direction);
     }
     if (filter?.limit) {
       params = params.set('limit', String(filter.limit));

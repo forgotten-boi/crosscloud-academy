@@ -1,11 +1,19 @@
 {
   "id": "operations-cost-model",
   "domainId": "operations",
+  "direction": "azure-to-aws",
   "title": "Where the AWS bill differs",
   "subtitle": "The line items Azure developers do not expect",
   "difficulty": "intermediate",
   "readingMinutes": 9,
-  "tags": ["cost", "nat gateway", "data transfer", "cloudwatch", "tags", "finops"],
+  "tags": [
+    "cost",
+    "nat gateway",
+    "data transfer",
+    "cloudwatch",
+    "tags",
+    "finops"
+  ],
   "order": 2,
   "sections": [
     {
@@ -18,20 +26,72 @@
     {
       "kind": "table",
       "heading": "The surprises, in rough order of how often they bite",
-      "columns": ["Line item", "Why it appears", "What to do"],
+      "columns": [
+        "Line item",
+        "Why it appears",
+        "What to do"
+      ],
       "rows": [
-        ["NAT gateway data processing", "Everything from private subnets to AWS services routes through it, per GB", "Add gateway VPC endpoints for S3 and DynamoDB — they are free"],
-        ["CloudWatch Logs storage", "Log groups never expire by default", "Set retention on every log group, at creation"],
-        ["CloudWatch custom metrics", "Billed per unique dimension combination", "Never put ids in dimensions; use EMF metadata instead"],
-        ["Cross-AZ data transfer", "Billed in both directions", "Keep chatty components in the same AZ where resilience allows"],
-        ["Interface VPC endpoints", "Hourly per endpoint per AZ, plus per GB", "Worth it versus NAT for high-volume services; audit the unused ones"],
-        ["EBS snapshots", "Incremental, but they accumulate forever", "Lifecycle policy via AWS Backup or Data Lifecycle Manager"],
-        ["Incomplete multipart uploads", "Failed uploads leave parts billed as storage", "AbortIncompleteMultipartUpload lifecycle rule on every bucket"],
-        ["S3 request costs on small objects", "Per-request charges dominate for tiny files", "Batch small objects, or reconsider the access pattern"],
-        ["Secrets Manager per secret", "Per secret per month plus API calls", "Non-rotating config belongs in Parameter Store"],
-        ["EKS control plane per cluster", "Hourly, per cluster", "Consolidate clusters; namespace separation is usually enough"],
-        ["Idle load balancers", "Hourly regardless of traffic", "Delete them with the environment; catch them in cost anomaly detection"],
-        ["Provisioned concurrency", "Paid whether invoked or not", "Only where latency is a stated requirement"]
+        [
+          "NAT gateway data processing",
+          "Everything from private subnets to AWS services routes through it, per GB",
+          "Add gateway VPC endpoints for S3 and DynamoDB — they are free"
+        ],
+        [
+          "CloudWatch Logs storage",
+          "Log groups never expire by default",
+          "Set retention on every log group, at creation"
+        ],
+        [
+          "CloudWatch custom metrics",
+          "Billed per unique dimension combination",
+          "Never put ids in dimensions; use EMF metadata instead"
+        ],
+        [
+          "Cross-AZ data transfer",
+          "Billed in both directions",
+          "Keep chatty components in the same AZ where resilience allows"
+        ],
+        [
+          "Interface VPC endpoints",
+          "Hourly per endpoint per AZ, plus per GB",
+          "Worth it versus NAT for high-volume services; audit the unused ones"
+        ],
+        [
+          "EBS snapshots",
+          "Incremental, but they accumulate forever",
+          "Lifecycle policy via AWS Backup or Data Lifecycle Manager"
+        ],
+        [
+          "Incomplete multipart uploads",
+          "Failed uploads leave parts billed as storage",
+          "AbortIncompleteMultipartUpload lifecycle rule on every bucket"
+        ],
+        [
+          "S3 request costs on small objects",
+          "Per-request charges dominate for tiny files",
+          "Batch small objects, or reconsider the access pattern"
+        ],
+        [
+          "Secrets Manager per secret",
+          "Per secret per month plus API calls",
+          "Non-rotating config belongs in Parameter Store"
+        ],
+        [
+          "EKS control plane per cluster",
+          "Hourly, per cluster",
+          "Consolidate clusters; namespace separation is usually enough"
+        ],
+        [
+          "Idle load balancers",
+          "Hourly regardless of traffic",
+          "Delete them with the environment; catch them in cost anomaly detection"
+        ],
+        [
+          "Provisioned concurrency",
+          "Paid whether invoked or not",
+          "Only where latency is a stated requirement"
+        ]
       ]
     },
     {
@@ -103,17 +163,48 @@
       "kind": "checklist",
       "heading": "Cost hygiene checklist",
       "items": [
-        { "id": "endpoints", "text": "Gateway VPC endpoints for S3 and DynamoDB in every private route table" },
-        { "id": "retention", "text": "Retention policy on every CloudWatch log group" },
-        { "id": "dims", "text": "No high-cardinality metric dimensions" },
-        { "id": "tags", "text": "Cost allocation tags activated and enforced" },
-        { "id": "budget", "text": "Budget with a forecasted-spend alert per account" },
-        { "id": "anomaly", "text": "AWS Cost Anomaly Detection enabled" },
-        { "id": "lifecycle", "text": "S3 lifecycle rules including AbortIncompleteMultipartUpload" },
-        { "id": "orphans", "text": "Regular sweep for unattached volumes, idle load balancers and unused Elastic IPs" },
-        { "id": "commit", "text": "Savings Plans deferred until at least one steady-state billing cycle" }
+        {
+          "id": "endpoints",
+          "text": "Gateway VPC endpoints for S3 and DynamoDB in every private route table"
+        },
+        {
+          "id": "retention",
+          "text": "Retention policy on every CloudWatch log group"
+        },
+        {
+          "id": "dims",
+          "text": "No high-cardinality metric dimensions"
+        },
+        {
+          "id": "tags",
+          "text": "Cost allocation tags activated and enforced"
+        },
+        {
+          "id": "budget",
+          "text": "Budget with a forecasted-spend alert per account"
+        },
+        {
+          "id": "anomaly",
+          "text": "AWS Cost Anomaly Detection enabled"
+        },
+        {
+          "id": "lifecycle",
+          "text": "S3 lifecycle rules including AbortIncompleteMultipartUpload"
+        },
+        {
+          "id": "orphans",
+          "text": "Regular sweep for unattached volumes, idle load balancers and unused Elastic IPs"
+        },
+        {
+          "id": "commit",
+          "text": "Savings Plans deferred until at least one steady-state billing cycle"
+        }
       ]
     }
   ],
-  "related": ["operations-migration-strategy", "networking-vnet-to-vpc", "observability-metrics-logs-traces"]
+  "related": [
+    "operations-migration-strategy",
+    "networking-vnet-to-vpc",
+    "observability-metrics-logs-traces"
+  ]
 }

@@ -1,11 +1,17 @@
 {
   "id": "foundations-regions-and-zones",
   "domainId": "foundations",
+  "direction": "azure-to-aws",
   "title": "Regions, availability zones and why they matter more here",
   "subtitle": "AZ-scoped subnets, regional endpoints, and the cost of crossing a boundary",
   "difficulty": "beginner",
   "readingMinutes": 7,
-  "tags": ["region", "availability zone", "resilience", "latency"],
+  "tags": [
+    "region",
+    "availability zone",
+    "resilience",
+    "latency"
+  ],
   "order": 3,
   "sections": [
     {
@@ -83,13 +89,32 @@
       "kind": "checklist",
       "heading": "Design checks",
       "items": [
-        { "id": "azs", "text": "At least two AZs for anything that must stay up; three where the service supports it" },
-        { "id": "subnets", "text": "Subnets planned per AZ, public and private, with room to grow" },
-        { "id": "azid", "text": "Using AZ IDs, not AZ names, wherever accounts are compared" },
-        { "id": "useast1", "text": "Aware of which resources must live in us-east-1 (CloudFront certs, some global APIs)" },
-        { "id": "endpoints", "text": "Gateway endpoints for S3 and DynamoDB added to private subnet route tables" }
+        {
+          "id": "azs",
+          "text": "At least two AZs for anything that must stay up; three where the service supports it"
+        },
+        {
+          "id": "subnets",
+          "text": "Subnets planned per AZ, public and private, with room to grow"
+        },
+        {
+          "id": "azid",
+          "text": "Using AZ IDs, not AZ names, wherever accounts are compared"
+        },
+        {
+          "id": "useast1",
+          "text": "Aware of which resources must live in us-east-1 (CloudFront certs, some global APIs)"
+        },
+        {
+          "id": "endpoints",
+          "text": "Gateway endpoints for S3 and DynamoDB added to private subnet route tables"
+        }
       ]
     }
   ],
-  "related": ["networking-vnet-to-vpc", "operations-cost-model", "foundations-first-week"]
+  "related": [
+    "networking-vnet-to-vpc",
+    "operations-cost-model",
+    "foundations-first-week"
+  ]
 }

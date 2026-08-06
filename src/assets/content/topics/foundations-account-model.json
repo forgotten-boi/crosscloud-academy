@@ -1,11 +1,18 @@
 {
   "id": "foundations-account-model",
   "domainId": "foundations",
+  "direction": "azure-to-aws",
   "title": "Subscriptions and resource groups are gone",
   "subtitle": "How to organise an AWS estate when the containers you relied on do not exist",
   "difficulty": "beginner",
   "readingMinutes": 9,
-  "tags": ["account", "organizations", "resource group", "tags", "landing zone"],
+  "tags": [
+    "account",
+    "organizations",
+    "resource group",
+    "tags",
+    "landing zone"
+  ],
   "order": 2,
   "sections": [
     {
@@ -18,14 +25,42 @@
     {
       "kind": "table",
       "heading": "What replaces what",
-      "columns": ["Azure concept", "AWS answer", "What you lose or gain"],
+      "columns": [
+        "Azure concept",
+        "AWS answer",
+        "What you lose or gain"
+      ],
       "rows": [
-        ["Management group", "Organizations OU", "Direct match; SCPs inherit down the tree"],
-        ["Subscription", "AWS account", "Stronger isolation, separate quotas, separate bill"],
-        ["Resource group (lifecycle)", "CloudFormation stack", "Delete the stack, delete its resources — but only if it created them"],
-        ["Resource group (grouping/query)", "Tags + Resource Groups", "A saved tag query; a resource can be in many"],
-        ["Resource group (RBAC scope)", "Account boundary or ARN patterns in policies", "Finer-grained, but you write it out"],
-        ["Resource group (cost view)", "Cost allocation tags or a separate account", "Works well, but only after tags are activated"]
+        [
+          "Management group",
+          "Organizations OU",
+          "Direct match; SCPs inherit down the tree"
+        ],
+        [
+          "Subscription",
+          "AWS account",
+          "Stronger isolation, separate quotas, separate bill"
+        ],
+        [
+          "Resource group (lifecycle)",
+          "CloudFormation stack",
+          "Delete the stack, delete its resources — but only if it created them"
+        ],
+        [
+          "Resource group (grouping/query)",
+          "Tags + Resource Groups",
+          "A saved tag query; a resource can be in many"
+        ],
+        [
+          "Resource group (RBAC scope)",
+          "Account boundary or ARN patterns in policies",
+          "Finer-grained, but you write it out"
+        ],
+        [
+          "Resource group (cost view)",
+          "Cost allocation tags or a separate account",
+          "Works well, but only after tags are activated"
+        ]
       ]
     },
     {
@@ -106,14 +141,36 @@
       "kind": "checklist",
       "heading": "Decisions to make before the second workload",
       "items": [
-        { "id": "org", "text": "AWS Organization created, management account runs no workloads" },
-        { "id": "accounts", "text": "Account-per-environment decided (at minimum, prod is separate)" },
-        { "id": "tagstd", "text": "Required tag keys agreed: Workload, Environment, Owner, CostCentre" },
-        { "id": "tagactivate", "text": "Cost allocation tags activated in the billing console" },
-        { "id": "scp", "text": "At least one SCP enforcing required tags or blocking unused regions" },
-        { "id": "iac", "text": "Everything provisioned through IaC, so the lifecycle exists somewhere" }
+        {
+          "id": "org",
+          "text": "AWS Organization created, management account runs no workloads"
+        },
+        {
+          "id": "accounts",
+          "text": "Account-per-environment decided (at minimum, prod is separate)"
+        },
+        {
+          "id": "tagstd",
+          "text": "Required tag keys agreed: Workload, Environment, Owner, CostCentre"
+        },
+        {
+          "id": "tagactivate",
+          "text": "Cost allocation tags activated in the billing console"
+        },
+        {
+          "id": "scp",
+          "text": "At least one SCP enforcing required tags or blocking unused regions"
+        },
+        {
+          "id": "iac",
+          "text": "Everything provisioned through IaC, so the lifecycle exists somewhere"
+        }
       ]
     }
   ],
-  "related": ["foundations-first-week", "operations-cost-model", "devops-iac"]
+  "related": [
+    "foundations-first-week",
+    "operations-cost-model",
+    "devops-iac"
+  ]
 }

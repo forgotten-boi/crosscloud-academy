@@ -1,11 +1,17 @@
 {
   "id": "identity-policies-in-practice",
   "domainId": "identity",
+  "direction": "azure-to-aws",
   "title": "Writing IAM policies without losing a day",
   "subtitle": "Evaluation order, the deny-wins rule, and the mistakes that produce AccessDenied",
   "difficulty": "advanced",
   "readingMinutes": 13,
-  "tags": ["iam policy", "permissions", "least privilege", "troubleshooting"],
+  "tags": [
+    "iam policy",
+    "permissions",
+    "least privilege",
+    "troubleshooting"
+  ],
   "order": 3,
   "sections": [
     {
@@ -53,15 +59,47 @@
     {
       "kind": "table",
       "heading": "AccessDenied: the usual causes, in rough order of frequency",
-      "columns": ["Symptom", "Likely cause", "Fix"],
+      "columns": [
+        "Symptom",
+        "Likely cause",
+        "Fix"
+      ],
       "rows": [
-        ["GetObject denied, ListBucket works", "Policy has the bucket ARN but not `bucket/*`", "Add a second statement for the object ARN"],
-        ["Everything denied on an encrypted resource", "No permission on the KMS key", "Add kms:Decrypt / kms:GenerateDataKey and check the key policy"],
-        ["Works in dev, denied in prod", "Hardcoded ARN with the dev account id", "Build ARNs from stack references, not literals"],
-        ["Cross-account call denied", "Only one side granted", "Grant on both the resource policy and the identity policy"],
-        ["Denied despite AdministratorAccess", "An SCP or permissions boundary is capping it", "Check the OU's SCPs; check for a boundary on the role"],
-        ["sts:AssumeRole denied", "Trust policy does not name the caller", "Add the principal to the role's trust policy"],
-        ["Intermittent denial", "Condition on aws:SourceIp or MFA age", "Inspect the conditions; NAT egress IP may have changed"]
+        [
+          "GetObject denied, ListBucket works",
+          "Policy has the bucket ARN but not `bucket/*`",
+          "Add a second statement for the object ARN"
+        ],
+        [
+          "Everything denied on an encrypted resource",
+          "No permission on the KMS key",
+          "Add kms:Decrypt / kms:GenerateDataKey and check the key policy"
+        ],
+        [
+          "Works in dev, denied in prod",
+          "Hardcoded ARN with the dev account id",
+          "Build ARNs from stack references, not literals"
+        ],
+        [
+          "Cross-account call denied",
+          "Only one side granted",
+          "Grant on both the resource policy and the identity policy"
+        ],
+        [
+          "Denied despite AdministratorAccess",
+          "An SCP or permissions boundary is capping it",
+          "Check the OU's SCPs; check for a boundary on the role"
+        ],
+        [
+          "sts:AssumeRole denied",
+          "Trust policy does not name the caller",
+          "Add the principal to the role's trust policy"
+        ],
+        [
+          "Intermittent denial",
+          "Condition on aws:SourceIp or MFA age",
+          "Inspect the conditions; NAT egress IP may have changed"
+        ]
       ]
     },
     {
@@ -129,22 +167,56 @@
       "kind": "checklist",
       "heading": "Policy review checklist",
       "items": [
-        { "id": "no-star", "text": "No `\"Action\": \"*\"` with `\"Resource\": \"*\"` outside a break-glass role" },
-        { "id": "two-arns", "text": "S3 statements cover both the bucket and the object ARN as appropriate" },
-        { "id": "kms", "text": "KMS permissions included wherever the data is encrypted with a customer-managed key" },
-        { "id": "no-hardcode", "text": "ARNs are constructed from stack references, not literals" },
-        { "id": "conditions", "text": "Conditions on MFA use BoolIfExists; region conditions exclude global services" },
-        { "id": "analyzer", "text": "IAM Access Analyzer run over real activity before the policy is considered final" }
+        {
+          "id": "no-star",
+          "text": "No `\"Action\": \"*\"` with `\"Resource\": \"*\"` outside a break-glass role"
+        },
+        {
+          "id": "two-arns",
+          "text": "S3 statements cover both the bucket and the object ARN as appropriate"
+        },
+        {
+          "id": "kms",
+          "text": "KMS permissions included wherever the data is encrypted with a customer-managed key"
+        },
+        {
+          "id": "no-hardcode",
+          "text": "ARNs are constructed from stack references, not literals"
+        },
+        {
+          "id": "conditions",
+          "text": "Conditions on MFA use BoolIfExists; region conditions exclude global services"
+        },
+        {
+          "id": "analyzer",
+          "text": "IAM Access Analyzer run over real activity before the policy is considered final"
+        }
       ]
     },
     {
       "kind": "links",
       "links": [
-        { "label": "Policy evaluation logic", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html", "cloud": "aws" },
-        { "label": "Global condition context keys", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html", "cloud": "aws" },
-        { "label": "IAM Access Analyzer policy generation", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html", "cloud": "aws" }
+        {
+          "label": "Policy evaluation logic",
+          "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+          "cloud": "aws"
+        },
+        {
+          "label": "Global condition context keys",
+          "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html",
+          "cloud": "aws"
+        },
+        {
+          "label": "IAM Access Analyzer policy generation",
+          "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html",
+          "cloud": "aws"
+        }
       ]
     }
   ],
-  "related": ["identity-model-shift", "identity-workload-credentials", "foundations-arns-and-ids"]
+  "related": [
+    "identity-model-shift",
+    "identity-workload-credentials",
+    "foundations-arns-and-ids"
+  ]
 }

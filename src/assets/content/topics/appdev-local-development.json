@@ -1,11 +1,18 @@
 {
   "id": "appdev-local-development",
   "domainId": "appdev",
+  "direction": "azure-to-aws",
   "title": "Local development that resembles production",
   "subtitle": "Sandbox accounts, SAM, DynamoDB Local, and when emulators lie",
   "difficulty": "intermediate",
   "readingMinutes": 9,
-  "tags": ["local development", "sam", "localstack", "dynamodb local", "testing"],
+  "tags": [
+    "local development",
+    "sam",
+    "localstack",
+    "dynamodb local",
+    "testing"
+  ],
   "order": 3,
   "sections": [
     {
@@ -18,13 +25,37 @@
     {
       "kind": "table",
       "heading": "The options",
-      "columns": ["Tool", "What it covers", "Verdict"],
+      "columns": [
+        "Tool",
+        "What it covers",
+        "Verdict"
+      ],
       "rows": [
-        ["A sandbox AWS account", "Everything, exactly", "The default recommendation — accounts are free, resources are pay-per-use"],
-        ["DynamoDB Local", "DynamoDB", "First-party, well-maintained, genuinely good. Use it"],
-        ["AWS SAM CLI", "Lambda and API Gateway invocation locally in Docker", "Good for handler logic and real event shapes"],
-        ["LocalStack", "Many services, community and paid tiers", "Useful, third party; verify coverage for the services you need"],
-        ["Testcontainers", "Spinning the above up per test run", "Best fit for integration tests in CI"]
+        [
+          "A sandbox AWS account",
+          "Everything, exactly",
+          "The default recommendation — accounts are free, resources are pay-per-use"
+        ],
+        [
+          "DynamoDB Local",
+          "DynamoDB",
+          "First-party, well-maintained, genuinely good. Use it"
+        ],
+        [
+          "AWS SAM CLI",
+          "Lambda and API Gateway invocation locally in Docker",
+          "Good for handler logic and real event shapes"
+        ],
+        [
+          "LocalStack",
+          "Many services, community and paid tiers",
+          "Useful, third party; verify coverage for the services you need"
+        ],
+        [
+          "Testcontainers",
+          "Spinning the above up per test run",
+          "Best fit for integration tests in CI"
+        ]
       ]
     },
     {
@@ -117,14 +148,36 @@
       "kind": "checklist",
       "heading": "Checklist",
       "items": [
-        { "id": "sandbox", "text": "Developers have a sandbox account or namespace with a budget alert" },
-        { "id": "onepath", "text": "Local/production differences confined to endpoint configuration, not scattered branches" },
-        { "id": "events", "text": "Test events generated from real shapes, not hand-written" },
-        { "id": "integration", "text": "At least one test layer runs against real AWS before release" },
-        { "id": "tunnel", "text": "SSM port forwarding scripted for private database access" },
-        { "id": "cleanup", "text": "Ephemeral test stacks are torn down automatically" }
+        {
+          "id": "sandbox",
+          "text": "Developers have a sandbox account or namespace with a budget alert"
+        },
+        {
+          "id": "onepath",
+          "text": "Local/production differences confined to endpoint configuration, not scattered branches"
+        },
+        {
+          "id": "events",
+          "text": "Test events generated from real shapes, not hand-written"
+        },
+        {
+          "id": "integration",
+          "text": "At least one test layer runs against real AWS before release"
+        },
+        {
+          "id": "tunnel",
+          "text": "SSM port forwarding scripted for private database access"
+        },
+        {
+          "id": "cleanup",
+          "text": "Ephemeral test stacks are torn down automatically"
+        }
       ]
     }
   ],
-  "related": ["appdev-credentials-in-code", "appdev-sdk-idioms", "devops-cicd-auth"]
+  "related": [
+    "appdev-credentials-in-code",
+    "appdev-sdk-idioms",
+    "devops-cicd-auth"
+  ]
 }

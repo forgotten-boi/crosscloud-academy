@@ -1,11 +1,19 @@
 {
   "id": "messaging-streams",
   "domainId": "messaging",
+  "direction": "azure-to-aws",
   "title": "Event Hubs to Kinesis",
   "subtitle": "Shards, checkpoints, and choosing Kinesis over MSK",
   "difficulty": "advanced",
   "readingMinutes": 10,
-  "tags": ["event hubs", "kinesis", "kafka", "msk", "shards", "firehose"],
+  "tags": [
+    "event hubs",
+    "kinesis",
+    "kafka",
+    "msk",
+    "shards",
+    "firehose"
+  ],
   "order": 3,
   "sections": [
     {
@@ -118,16 +126,44 @@
       "kind": "checklist",
       "heading": "Checklist",
       "items": [
-        { "id": "choice", "text": "Kinesis vs MSK decided on protocol compatibility, not on preference" },
-        { "id": "firehose", "text": "Checked whether Firehose alone covers the use case" },
-        { "id": "key", "text": "Partition key has high cardinality and even distribution" },
-        { "id": "capacity", "text": "On-demand capacity chosen unless provisioned sizing is justified" },
-        { "id": "partial", "text": "Producers check FailedRecordCount and retry with backoff" },
-        { "id": "poison", "text": "Bisect-on-error, retry limits and an on-failure destination configured" },
-        { "id": "iterator", "text": "CloudWatch alarm on IteratorAge" },
-        { "id": "retention", "text": "Retention set long enough to replay after an incident" }
+        {
+          "id": "choice",
+          "text": "Kinesis vs MSK decided on protocol compatibility, not on preference"
+        },
+        {
+          "id": "firehose",
+          "text": "Checked whether Firehose alone covers the use case"
+        },
+        {
+          "id": "key",
+          "text": "Partition key has high cardinality and even distribution"
+        },
+        {
+          "id": "capacity",
+          "text": "On-demand capacity chosen unless provisioned sizing is justified"
+        },
+        {
+          "id": "partial",
+          "text": "Producers check FailedRecordCount and retry with backoff"
+        },
+        {
+          "id": "poison",
+          "text": "Bisect-on-error, retry limits and an on-failure destination configured"
+        },
+        {
+          "id": "iterator",
+          "text": "CloudWatch alarm on IteratorAge"
+        },
+        {
+          "id": "retention",
+          "text": "Retention set long enough to replay after an incident"
+        }
       ]
     }
   ],
-  "related": ["messaging-queues-and-topics", "messaging-events", "compute-functions-to-lambda"]
+  "related": [
+    "messaging-queues-and-topics",
+    "messaging-events",
+    "compute-functions-to-lambda"
+  ]
 }

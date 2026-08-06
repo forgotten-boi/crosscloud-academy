@@ -1,11 +1,17 @@
 {
   "id": "foundations-arns-and-ids",
   "domainId": "foundations",
+  "direction": "azure-to-aws",
   "title": "Reading and writing ARNs",
   "subtitle": "The identifier that every IAM policy is built on",
   "difficulty": "beginner",
   "readingMinutes": 6,
-  "tags": ["arn", "policy", "wildcards", "identifiers"],
+  "tags": [
+    "arn",
+    "policy",
+    "wildcards",
+    "identifiers"
+  ],
   "order": 4,
   "sections": [
     {
@@ -36,12 +42,27 @@
     {
       "kind": "table",
       "heading": "Things to notice",
-      "columns": ["Observation", "Why it matters"],
+      "columns": [
+        "Observation",
+        "Why it matters"
+      ],
       "rows": [
-        ["ARNs embed region and account", "The same logical resource has a different ARN per environment — never hardcode one across stages"],
-        ["Some fields are empty", "S3 and IAM omit region and/or account; a policy with placeholders there is malformed"],
-        ["Wildcards are supported", "arn:aws:s3:::my-bucket/uploads/* is how least privilege gets expressed in practice"],
-        ["The separator varies", "Some services use `type/id`, some use `type:id`, some are just the name (SQS). Copy from the console rather than guessing"]
+        [
+          "ARNs embed region and account",
+          "The same logical resource has a different ARN per environment — never hardcode one across stages"
+        ],
+        [
+          "Some fields are empty",
+          "S3 and IAM omit region and/or account; a policy with placeholders there is malformed"
+        ],
+        [
+          "Wildcards are supported",
+          "arn:aws:s3:::my-bucket/uploads/* is how least privilege gets expressed in practice"
+        ],
+        [
+          "The separator varies",
+          "Some services use `type/id`, some use `type:id`, some are just the name (SQS). Copy from the console rather than guessing"
+        ]
       ]
     },
     {
@@ -78,5 +99,8 @@
       ]
     }
   ],
-  "related": ["identity-policies-in-practice", "devops-iac"]
+  "related": [
+    "identity-policies-in-practice",
+    "devops-iac"
+  ]
 }

@@ -1,25 +1,27 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonIcon } from '@ionic/angular/standalone';
 
 import { ServiceMapping } from '../core/models/content.models';
+import { DirectionService } from '../core/services/direction.service';
 import { EQUIVALENCE_LABEL } from './equivalence';
+import { orient } from './orient';
 
-/** The Azure → AWS pairing as it appears in every list in the app. */
+/** The pairing as it appears in every list, oriented to the chosen journey. */
 @Component({
   selector: 'app-mapping-card',
   imports: [RouterLink, IonIcon],
   template: `
-    @let m = mapping();
+    @let m = view();
 
     <a class="card" [routerLink]="['/mapping', m.id]">
       <div class="pair">
-        <span class="side azure">{{ m.azure.name }}</span>
+        <span class="side" [class]="m.fromCloud">{{ m.from.name }}</span>
         <ion-icon name="arrow-forward-outline" class="arrow" />
-        <span class="side aws">{{ m.aws.name }}</span>
+        <span class="side" [class]="m.toCloud">{{ m.to.name }}</span>
       </div>
       <p class="summary">{{ m.summary }}</p>
-      <span class="badge" [class]="'eq-' + m.equivalence">{{ label(m.equivalence) }}</span>
+      <span class="badge" [class]="'eq-' + m.equivalence">{{ label() }}</span>
     </a>
   `,
   styles: `
@@ -92,7 +94,9 @@ import { EQUIVALENCE_LABEL } from './equivalence';
 export class MappingCardComponent {
   readonly mapping = input.required<ServiceMapping>();
 
-  protected label(equivalence: ServiceMapping['equivalence']): string {
-    return EQUIVALENCE_LABEL[equivalence];
-  }
+  private readonly direction = inject(DirectionService);
+
+  protected readonly view = computed(() => orient(this.mapping(), this.direction.direction()));
+
+  protected readonly label = computed(() => EQUIVALENCE_LABEL[this.mapping().equivalence]);
 }

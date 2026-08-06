@@ -1,13 +1,4 @@
-import {
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  linkedSignal,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
   IonBackButton,
@@ -21,6 +12,8 @@ import {
 
 import { ContentRepository } from '../../core/data/content.repository';
 import { Cloud } from '../../core/models/content.models';
+import { DirectionService } from '../../core/services/direction.service';
+import { DirectionToggleComponent } from '../../shared/direction-toggle.component';
 
 @Component({
   selector: 'app-glossary',
@@ -32,6 +25,7 @@ import { Cloud } from '../../core/models/content.models';
     IonButtons,
     IonBackButton,
     IonSearchbar,
+    DirectionToggleComponent,
   ],
   template: `
     <ion-header [translucent]="true">
@@ -45,12 +39,15 @@ import { Cloud } from '../../core/models/content.models';
         <ion-searchbar
           placeholder="Search terms"
           [debounce]="120"
+          [attr.value]="q()"
           (ionInput)="query.set($any($event.target).value ?? '')"
         />
       </ion-toolbar>
     </ion-header>
 
     <ion-content [fullscreen]="true" class="ion-padding">
+      <app-direction-toggle />
+
       <div class="filters">
         <button type="button" class="filter" [class.on]="!cloud()" (click)="cloud.set(null)">
           Both
@@ -170,28 +167,22 @@ import { Cloud } from '../../core/models/content.models';
 })
 export class GlossaryPage {
   private readonly content = inject(ContentRepository);
+  private readonly direction = inject(DirectionService);
 
   private readonly terms = toSignal(this.content.getGlossary(), { initialValue: [] });
 
-  /** Bound from the `?q=` query parameter so a search result lands pre-filtered. */
+  /** Bound from `?q=`; see the CLI page for why the template uses `[attr.value]`. */
   readonly q = input('');
 
   protected readonly query = linkedSignal(() => this.q());
 
-  private readonly searchbar = viewChild(IonSearchbar);
+  /**
+   * Defaults to the vocabulary of the cloud being moved *to* — that is the one
+   * the reader needs explained — and follows the direction switch while still
+   * allowing a manual override.
+   */
+  protected readonly cloud = linkedSignal<Cloud | null>(() => this.direction.target());
 
-  constructor() {
-    // See the CLI page: a `[value]` binding is lost before the custom element
-    // upgrades, so the incoming query is written after the view exists.
-    effect(() => {
-      const bar = this.searchbar();
-      const incoming = this.q();
-      if (bar && incoming) {
-        bar.value = incoming;
-      }
-    });
-  }
-  protected readonly cloud = signal<Cloud | null>(null);
 
   protected readonly filtered = computed(() => {
     const needle = this.query().trim().toLowerCase();

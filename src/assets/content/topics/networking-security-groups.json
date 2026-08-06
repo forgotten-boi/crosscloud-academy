@@ -1,11 +1,18 @@
 {
   "id": "networking-security-groups",
   "domainId": "networking",
+  "direction": "azure-to-aws",
   "title": "NSGs become two different things",
   "subtitle": "Stateful security groups, stateless NACLs, and why your connection hangs",
   "difficulty": "intermediate",
   "readingMinutes": 9,
-  "tags": ["nsg", "security group", "nacl", "troubleshooting", "ephemeral ports"],
+  "tags": [
+    "nsg",
+    "security group",
+    "nacl",
+    "troubleshooting",
+    "ephemeral ports"
+  ],
   "order": 2,
   "sections": [
     {
@@ -76,15 +83,47 @@
     {
       "kind": "table",
       "heading": "Debugging 'it cannot connect', in order",
-      "columns": ["Check", "Command or place to look", "Common finding"],
+      "columns": [
+        "Check",
+        "Command or place to look",
+        "Common finding"
+      ],
       "rows": [
-        ["Is there a route?", "Route table for the source subnet", "No 0.0.0.0/0, or the wrong target"],
-        ["Does the security group allow it outbound?", "Source SG egress rules", "Egress was narrowed and the new port was missed"],
-        ["Does the destination allow it inbound?", "Destination SG ingress rules", "Rule references the wrong group or an old CIDR"],
-        ["Is a NACL in the way?", "Subnet NACL, both directions", "Inbound allowed, ephemeral range not allowed outbound"],
-        ["Does DNS resolve to what you expect?", "dig / Resolve-DnsName from the source", "Private hosted zone not associated with this VPC"],
-        ["Is it actually listening?", "ss -lntp on the host", "Bound to 127.0.0.1 rather than 0.0.0.0"],
-        ["What does the network say?", "VPC Reachability Analyzer", "Names the exact component blocking the path"]
+        [
+          "Is there a route?",
+          "Route table for the source subnet",
+          "No 0.0.0.0/0, or the wrong target"
+        ],
+        [
+          "Does the security group allow it outbound?",
+          "Source SG egress rules",
+          "Egress was narrowed and the new port was missed"
+        ],
+        [
+          "Does the destination allow it inbound?",
+          "Destination SG ingress rules",
+          "Rule references the wrong group or an old CIDR"
+        ],
+        [
+          "Is a NACL in the way?",
+          "Subnet NACL, both directions",
+          "Inbound allowed, ephemeral range not allowed outbound"
+        ],
+        [
+          "Does DNS resolve to what you expect?",
+          "dig / Resolve-DnsName from the source",
+          "Private hosted zone not associated with this VPC"
+        ],
+        [
+          "Is it actually listening?",
+          "ss -lntp on the host",
+          "Bound to 127.0.0.1 rather than 0.0.0.0"
+        ],
+        [
+          "What does the network say?",
+          "VPC Reachability Analyzer",
+          "Names the exact component blocking the path"
+        ]
       ]
     },
     {
@@ -100,14 +139,35 @@
       "kind": "checklist",
       "heading": "Checklist",
       "items": [
-        { "id": "sg-first", "text": "Access control expressed in security groups; NACLs left at their defaults" },
-        { "id": "refs", "text": "Rules reference other security groups rather than CIDR ranges where possible" },
-        { "id": "tiers", "text": "One security group per tier, named for its role" },
-        { "id": "egress", "text": "Default allow-all egress narrowed deliberately, with the consequences understood" },
-        { "id": "nacl-pairs", "text": "Any custom NACL rule has its matching return-path rule for ephemeral ports" },
-        { "id": "flowlogs", "text": "VPC Flow Logs on, so rejected traffic is visible" }
+        {
+          "id": "sg-first",
+          "text": "Access control expressed in security groups; NACLs left at their defaults"
+        },
+        {
+          "id": "refs",
+          "text": "Rules reference other security groups rather than CIDR ranges where possible"
+        },
+        {
+          "id": "tiers",
+          "text": "One security group per tier, named for its role"
+        },
+        {
+          "id": "egress",
+          "text": "Default allow-all egress narrowed deliberately, with the consequences understood"
+        },
+        {
+          "id": "nacl-pairs",
+          "text": "Any custom NACL rule has its matching return-path rule for ephemeral ports"
+        },
+        {
+          "id": "flowlogs",
+          "text": "VPC Flow Logs on, so rejected traffic is visible"
+        }
       ]
     }
   ],
-  "related": ["networking-vnet-to-vpc", "foundations-regions-and-zones"]
+  "related": [
+    "networking-vnet-to-vpc",
+    "foundations-regions-and-zones"
+  ]
 }

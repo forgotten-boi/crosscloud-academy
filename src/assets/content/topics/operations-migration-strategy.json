@@ -1,11 +1,19 @@
 {
   "id": "operations-migration-strategy",
   "domainId": "operations",
+  "direction": "azure-to-aws",
   "title": "Sequencing a real migration",
   "subtitle": "The 7 Rs, wave planning, and moving the risky things while you can still roll back",
   "difficulty": "advanced",
   "readingMinutes": 14,
-  "tags": ["strategy", "waves", "rehost", "replatform", "cutover", "rollback"],
+  "tags": [
+    "strategy",
+    "waves",
+    "rehost",
+    "replatform",
+    "cutover",
+    "rollback"
+  ],
   "order": 1,
   "sections": [
     {
@@ -18,15 +26,47 @@
     {
       "kind": "table",
       "heading": "The 7 Rs, applied honestly",
-      "columns": ["Strategy", "What it means", "When it is right"],
+      "columns": [
+        "Strategy",
+        "What it means",
+        "When it is right"
+      ],
       "rows": [
-        ["Retire", "Turn it off", "Always check first — every estate has services nobody uses. The cheapest migration is the one you do not do"],
-        ["Retain", "Leave it on Azure for now", "Legitimate. A hybrid estate for 18 months is normal, not a failure"],
-        ["Rehost", "Lift and shift to EC2", "Fast, low risk, no cloud-native benefit. Good for buying time on a datacentre exit"],
-        ["Replatform", "Move with targeted changes — VM to ECS, self-managed DB to RDS", "The sweet spot for most workloads"],
-        ["Repurchase", "Replace with SaaS", "For commodity workloads you were only running because you had to"],
-        ["Refactor", "Redesign for AWS-native services", "Reserve for workloads where the business case is clear. It is the most expensive option"],
-        ["Relocate", "Move VMware workloads wholesale", "Niche, but genuinely fast where it applies"]
+        [
+          "Retire",
+          "Turn it off",
+          "Always check first — every estate has services nobody uses. The cheapest migration is the one you do not do"
+        ],
+        [
+          "Retain",
+          "Leave it on Azure for now",
+          "Legitimate. A hybrid estate for 18 months is normal, not a failure"
+        ],
+        [
+          "Rehost",
+          "Lift and shift to EC2",
+          "Fast, low risk, no cloud-native benefit. Good for buying time on a datacentre exit"
+        ],
+        [
+          "Replatform",
+          "Move with targeted changes — VM to ECS, self-managed DB to RDS",
+          "The sweet spot for most workloads"
+        ],
+        [
+          "Repurchase",
+          "Replace with SaaS",
+          "For commodity workloads you were only running because you had to"
+        ],
+        [
+          "Refactor",
+          "Redesign for AWS-native services",
+          "Reserve for workloads where the business case is clear. It is the most expensive option"
+        ],
+        [
+          "Relocate",
+          "Move VMware workloads wholesale",
+          "Niche, but genuinely fast where it applies"
+        ]
       ]
     },
     {
@@ -120,16 +160,46 @@
       "kind": "checklist",
       "heading": "Per-wave checklist",
       "items": [
-        { "id": "owner", "text": "Every component in the wave has a named owner" },
-        { "id": "deps", "text": "Dependency map validated with flow data, not just with architecture diagrams" },
-        { "id": "endpoints", "text": "Repositories searched for hardcoded Azure endpoints" },
-        { "id": "allowlist", "text": "Partner IP allowlist changes requested, with their lead time accounted for" },
-        { "id": "reversible", "text": "Cutover is reversible — dual-write in place, or traffic shifting by DNS" },
-        { "id": "rehearsed", "text": "The cutover rehearsed end to end in a lower environment" },
-        { "id": "criteria", "text": "Success and rollback criteria written down before the day, with a named decision maker" },
-        { "id": "observability", "text": "Monitoring and alerting live on the AWS side before traffic arrives, not after" },
-        { "id": "oncall", "text": "On-call knows the new system exists and has a runbook for it" },
-        { "id": "decom", "text": "Source retention period agreed and a decommission date in the calendar" }
+        {
+          "id": "owner",
+          "text": "Every component in the wave has a named owner"
+        },
+        {
+          "id": "deps",
+          "text": "Dependency map validated with flow data, not just with architecture diagrams"
+        },
+        {
+          "id": "endpoints",
+          "text": "Repositories searched for hardcoded Azure endpoints"
+        },
+        {
+          "id": "allowlist",
+          "text": "Partner IP allowlist changes requested, with their lead time accounted for"
+        },
+        {
+          "id": "reversible",
+          "text": "Cutover is reversible — dual-write in place, or traffic shifting by DNS"
+        },
+        {
+          "id": "rehearsed",
+          "text": "The cutover rehearsed end to end in a lower environment"
+        },
+        {
+          "id": "criteria",
+          "text": "Success and rollback criteria written down before the day, with a named decision maker"
+        },
+        {
+          "id": "observability",
+          "text": "Monitoring and alerting live on the AWS side before traffic arrives, not after"
+        },
+        {
+          "id": "oncall",
+          "text": "On-call knows the new system exists and has a runbook for it"
+        },
+        {
+          "id": "decom",
+          "text": "Source retention period agreed and a decommission date in the calendar"
+        }
       ]
     },
     {
@@ -142,5 +212,9 @@
       ]
     }
   ],
-  "related": ["operations-cost-model", "data-relational-migration", "storage-moving-the-data"]
+  "related": [
+    "operations-cost-model",
+    "data-relational-migration",
+    "storage-moving-the-data"
+  ]
 }

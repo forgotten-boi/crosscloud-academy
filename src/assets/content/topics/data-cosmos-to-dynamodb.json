@@ -1,11 +1,18 @@
 {
   "id": "data-cosmos-to-dynamodb",
   "domainId": "data",
+  "direction": "azure-to-aws",
   "title": "Cosmos DB to DynamoDB is a redesign",
   "subtitle": "Why the standard mapping misleads, and how to model access patterns instead of documents",
   "difficulty": "advanced",
   "readingMinutes": 15,
-  "tags": ["cosmos", "dynamodb", "single table design", "gsi", "access patterns"],
+  "tags": [
+    "cosmos",
+    "dynamodb",
+    "single table design",
+    "gsi",
+    "access patterns"
+  ],
   "order": 2,
   "sections": [
     {
@@ -54,14 +61,42 @@
     {
       "kind": "table",
       "heading": "Worked example: an orders system",
-      "columns": ["Access pattern", "How it is served", "Keys"],
+      "columns": [
+        "Access pattern",
+        "How it is served",
+        "Keys"
+      ],
       "rows": [
-        ["Get customer by id", "Query on the base table", "PK=CUSTOMER#42, SK=PROFILE"],
-        ["List a customer's orders, newest first", "Query on the base table with a sort key prefix, descending", "PK=CUSTOMER#42, SK begins_with ORDER#"],
-        ["Get one order with its line items", "Single Query returning several items", "PK=ORDER#1001, SK in (META, ITEM#1, ITEM#2…)"],
-        ["List all pending orders", "Query on a GSI", "GSI1PK=STATUS#pending, GSI1SK=<createdAt>"],
-        ["Find orders in a date range for a customer", "Base table, sort key range condition", "PK=CUSTOMER#42, SK between ORDER#2026-01 and ORDER#2026-06"],
-        ["Full-text search over order notes", "Not DynamoDB", "Stream to OpenSearch"]
+        [
+          "Get customer by id",
+          "Query on the base table",
+          "PK=CUSTOMER#42, SK=PROFILE"
+        ],
+        [
+          "List a customer's orders, newest first",
+          "Query on the base table with a sort key prefix, descending",
+          "PK=CUSTOMER#42, SK begins_with ORDER#"
+        ],
+        [
+          "Get one order with its line items",
+          "Single Query returning several items",
+          "PK=ORDER#1001, SK in (META, ITEM#1, ITEM#2…)"
+        ],
+        [
+          "List all pending orders",
+          "Query on a GSI",
+          "GSI1PK=STATUS#pending, GSI1SK=<createdAt>"
+        ],
+        [
+          "Find orders in a date range for a customer",
+          "Base table, sort key range condition",
+          "PK=CUSTOMER#42, SK between ORDER#2026-01 and ORDER#2026-06"
+        ],
+        [
+          "Full-text search over order notes",
+          "Not DynamoDB",
+          "Stream to OpenSearch"
+        ]
       ]
     },
     {
@@ -110,16 +145,52 @@
     {
       "kind": "table",
       "heading": "Concept translation",
-      "columns": ["Cosmos DB", "DynamoDB", "Note"],
+      "columns": [
+        "Cosmos DB",
+        "DynamoDB",
+        "Note"
+      ],
       "rows": [
-        ["Partition key + id", "Partition key + sort key", "The sort key is what makes hierarchical modelling possible"],
-        ["Automatic indexing", "GSIs and LSIs you define", "GSIs cost extra write capacity — each write updates them too"],
-        ["RU/s", "RCU/WCU, or on-demand", "On-demand removes capacity planning; start there"],
-        ["ETag + If-Match", "ConditionExpression", "More expressive: any attribute, not just a version"],
-        ["Change feed", "DynamoDB Streams", "Native Lambda event source"],
-        ["TTL", "TTL attribute (epoch seconds)", "Deletion is asynchronous — can lag by hours"],
-        ["Stored procedures / triggers", "Nothing", "Move the logic into the application or a stream handler"],
-        ["Multi-region writes", "Global Tables", "Last-writer-wins conflict resolution"]
+        [
+          "Partition key + id",
+          "Partition key + sort key",
+          "The sort key is what makes hierarchical modelling possible"
+        ],
+        [
+          "Automatic indexing",
+          "GSIs and LSIs you define",
+          "GSIs cost extra write capacity — each write updates them too"
+        ],
+        [
+          "RU/s",
+          "RCU/WCU, or on-demand",
+          "On-demand removes capacity planning; start there"
+        ],
+        [
+          "ETag + If-Match",
+          "ConditionExpression",
+          "More expressive: any attribute, not just a version"
+        ],
+        [
+          "Change feed",
+          "DynamoDB Streams",
+          "Native Lambda event source"
+        ],
+        [
+          "TTL",
+          "TTL attribute (epoch seconds)",
+          "Deletion is asynchronous — can lag by hours"
+        ],
+        [
+          "Stored procedures / triggers",
+          "Nothing",
+          "Move the logic into the application or a stream handler"
+        ],
+        [
+          "Multi-region writes",
+          "Global Tables",
+          "Last-writer-wins conflict resolution"
+        ]
       ]
     },
     {
@@ -164,11 +235,27 @@
     {
       "kind": "links",
       "links": [
-        { "label": "DynamoDB best practices for modelling", "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/best-practices.html", "cloud": "aws" },
-        { "label": "NoSQL Workbench for DynamoDB", "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/workbench.html", "cloud": "aws" },
-        { "label": "Choosing the right DynamoDB partition key", "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html", "cloud": "aws" }
+        {
+          "label": "DynamoDB best practices for modelling",
+          "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/best-practices.html",
+          "cloud": "aws"
+        },
+        {
+          "label": "NoSQL Workbench for DynamoDB",
+          "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/workbench.html",
+          "cloud": "aws"
+        },
+        {
+          "label": "Choosing the right DynamoDB partition key",
+          "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html",
+          "cloud": "aws"
+        }
       ]
     }
   ],
-  "related": ["data-relational-migration", "appdev-sdk-idioms", "operations-migration-strategy"]
+  "related": [
+    "data-relational-migration",
+    "appdev-sdk-idioms",
+    "operations-migration-strategy"
+  ]
 }

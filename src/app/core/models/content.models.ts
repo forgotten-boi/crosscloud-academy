@@ -12,6 +12,14 @@ export type Difficulty = 'beginner' | 'intermediate' | 'advanced';
 export type Cloud = 'azure' | 'aws' | 'neutral';
 
 /**
+ * Which way the reader is travelling. Service pairings are symmetric, so the
+ * catalogue serves both directions from one dataset — but the prose is not,
+ * which is why mappings carry a `reverse` block and topics declare a
+ * `direction`.
+ */
+export type Direction = 'azure-to-aws' | 'aws-to-azure';
+
+/**
  * How faithfully the AWS service replaces the Azure one. Drives the badge
  * colour on mapping cards and is the single most useful signal when planning
  * a port, so it is a first-class field rather than prose.
@@ -42,19 +50,37 @@ export interface ServiceRef {
   blurb: string;
 }
 
+/**
+ * Direction-specific framing for a mapping.
+ *
+ * `keyDifferences` are statements about how the two services differ and read
+ * correctly either way, so they are not duplicated. `summary` and `gotchas`
+ * are advice to someone making a move, and that advice genuinely differs: the
+ * loss of resource groups going one way is a gain going the other.
+ */
+export interface ReverseNotes {
+  summary: string;
+  /** Only present where the reverse journey has traps of its own. */
+  gotchas?: string[];
+}
+
 export interface ServiceMapping {
   id: string;
   domainId: string;
   azure: ServiceRef;
   aws: ServiceRef;
   equivalence: Equivalence;
-  /** One-line "what actually changes for you" statement. */
+  /** One-line "what actually changes for you", written Azure → AWS. */
   summary: string;
   keyDifferences: string[];
   gotchas: string[];
+  /** The same pairing seen from the AWS → Azure side. */
+  reverse?: ReverseNotes;
   tags: string[];
-  /** Optional id of a topic that covers this pairing in depth. */
+  /** Topic covering this pairing in depth, in the Azure → AWS direction. */
   topicId?: string;
+  /** Topic covering it in the AWS → Azure direction. */
+  reverseTopicId?: string;
   docs?: DocLink[];
 }
 
@@ -98,6 +124,8 @@ export type TopicSection =
 export interface TopicSummary {
   id: string;
   domainId: string;
+  /** Which journey this topic is written for. */
+  direction: Direction;
   title: string;
   subtitle: string;
   difficulty: Difficulty;
@@ -163,6 +191,8 @@ export interface SearchResult {
 export interface SearchFilter {
   types?: SearchResultType[];
   domainId?: string;
+  /** Excludes topics written for the other journey; neutral entries always match. */
+  direction?: Direction;
   limit?: number;
 }
 
@@ -175,6 +205,9 @@ export interface ContentManifest {
     domains: number;
     mappings: number;
     topics: number;
+    topicsAzureToAws: number;
+    topicsAwsToAzure: number;
+    mappingsWithReverseNotes: number;
     cliCommands: number;
     glossaryTerms: number;
     playbooks: number;
@@ -188,5 +221,7 @@ export interface SearchIndexEntry {
   title: string;
   subtitle: string;
   domainId?: string;
+  /** Absent means the entry is direction-neutral and matches either way. */
+  direction?: Direction;
   text: string;
 }

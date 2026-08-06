@@ -1,6 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { switchMap } from 'rxjs';
 import {
   IonContent,
   IonHeader,
@@ -11,7 +12,9 @@ import {
 } from '@ionic/angular/standalone';
 
 import { ContentRepository } from '../../core/data/content.repository';
+import { DirectionService } from '../../core/services/direction.service';
 import { ProgressService } from '../../core/services/progress.service';
+import { DirectionToggleComponent } from '../../shared/direction-toggle.component';
 import { TopicCardComponent } from '../../shared/topic-card.component';
 
 /** Landing page: orientation, search, and a sensible reading order. */
@@ -26,11 +29,12 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
     IonIcon,
     RouterLink,
     TopicCardComponent,
+    DirectionToggleComponent,
   ],
   template: `
     <ion-header [translucent]="true">
       <ion-toolbar>
-        <ion-title>Azure → AWS</ion-title>
+        <ion-title>{{ direction.title() }}</ion-title>
       </ion-toolbar>
     </ion-header>
 
@@ -43,6 +47,8 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
           that are harder than they look, and the checklists to run before you ship.
         </p>
       </section>
+
+      <app-direction-toggle [hint]="true" />
 
       <ion-searchbar
         placeholder="Search services, concepts, commands"
@@ -58,8 +64,8 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
             <span>service mappings</span>
           </a>
           <a class="stat" routerLink="/tabs/domains">
-            <strong>{{ m.counts.topics }}</strong>
-            <span>deep dives</span>
+            <strong>{{ totalTopics() }}</strong>
+            <span>deep dives {{ direction.title() }}</span>
           </a>
           <a class="stat" routerLink="/cli">
             <strong>{{ m.counts.cliCommands }}</strong>
@@ -75,7 +81,7 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
       @if (readCount() > 0) {
         <div class="progress-note">
           <ion-icon name="checkmark-done-outline" />
-          {{ readCount() }} of {{ totalTopics() }} topics read
+          {{ readCount() }} of {{ allTopicsCount() }} topics read
         </div>
       }
 
@@ -88,7 +94,7 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
 
       <h2 class="a2a-section-heading section">The ones that surprise people</h2>
       <p class="a2a-muted intro">
-        These four are the most commonly underestimated pieces of an Azure to AWS move.
+        The most commonly underestimated pieces of a {{ direction.title() }} move.
       </p>
       <div class="list">
         @for (topic of gotchas(); track topic.id) {
@@ -259,33 +265,70 @@ export class HomePage {
   private readonly content = inject(ContentRepository);
   private readonly router = inject(Router);
   private readonly progress = inject(ProgressService);
+  protected readonly direction = inject(DirectionService);
 
   protected readonly manifest = toSignal(this.content.getManifest());
 
-  private readonly topics = toSignal(this.content.getTopics(), { initialValue: [] });
+  /** All topics for the active direction — the counts and picks follow it. */
+  private readonly topics = toSignal(
+    toObservable(this.direction.direction).pipe(
+      switchMap((direction) => this.content.getTopics(undefined, direction)),
+    ),
+    { initialValue: [] },
+  );
 
-  /** A deliberate reading order for someone who has just arrived. */
+  /**
+   * A deliberate reading order per direction. Falls back to whatever the
+   * direction has if a curated id is missing, so this never renders empty.
+   */
   protected readonly startHere = computed(() =>
-    this.pick([
-      'foundations-first-week',
-      'foundations-account-model',
-      'identity-model-shift',
-      'appdev-credentials-in-code',
-    ]),
+    this.pick(
+      this.direction.isReversed()
+        ? [
+            'r-foundations-first-week',
+            'r-foundations-resource-model',
+            'r-identity-model-shift',
+            'r-appdev-credentials-in-code',
+          ]
+        : [
+            'foundations-first-week',
+            'foundations-account-model',
+            'identity-model-shift',
+            'appdev-credentials-in-code',
+          ],
+    ),
   );
 
   /** The migrations that get underestimated in planning. */
   protected readonly gotchas = computed(() =>
-    this.pick([
-      'data-cosmos-to-dynamodb',
-      'compute-app-service-landing',
-      'observability-metrics-logs-traces',
-      'networking-vnet-to-vpc',
-    ]),
+    this.pick(
+      this.direction.isReversed()
+        ? [
+            'r-data-dynamodb-to-cosmos',
+            'r-compute-landing',
+            'r-networking-vpc-to-vnet',
+            'r-operations-cost-model',
+          ]
+        : [
+            'data-cosmos-to-dynamodb',
+            'compute-app-service-landing',
+            'observability-metrics-logs-traces',
+            'networking-vnet-to-vpc',
+          ],
+    ),
   );
 
   protected readonly readCount = this.progress.readCount;
+
+  /** Deep dives available in the active direction — what the stat tile shows. */
   protected readonly totalTopics = computed(() => this.topics().length);
+
+  /**
+   * Read state is tracked across both directions, so the "n of m read" line has
+   * to divide by the unfiltered total. Using the direction-filtered count here
+   * produces "20 of 13" after a flip.
+   */
+  protected readonly allTopicsCount = computed(() => this.manifest()?.counts.topics ?? 0);
 
   protected openSearch(): void {
     void this.router.navigate(['/search']);
@@ -293,6 +336,8 @@ export class HomePage {
 
   private pick(ids: string[]) {
     const byId = new Map(this.topics().map((topic) => [topic.id, topic]));
-    return ids.map((id) => byId.get(id)).filter((topic) => topic !== undefined);
+    const picked = ids.map((id) => byId.get(id)).filter((topic) => topic !== undefined);
+    // If a curated id has been renamed, show something rather than nothing.
+    return picked.length ? picked : this.topics().slice(0, 4);
   }
 }

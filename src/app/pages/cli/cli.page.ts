@@ -1,13 +1,4 @@
-import {
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  linkedSignal,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
   IonBackButton,
@@ -22,6 +13,8 @@ import {
 
 import { ContentRepository } from '../../core/data/content.repository';
 import { CliCommand } from '../../core/models/content.models';
+import { DirectionService } from '../../core/services/direction.service';
+import { DirectionToggleComponent } from '../../shared/direction-toggle.component';
 
 /** Side-by-side command translation, grouped by task category. */
 @Component({
@@ -35,6 +28,7 @@ import { CliCommand } from '../../core/models/content.models';
     IonBackButton,
     IonSearchbar,
     IonIcon,
+    DirectionToggleComponent,
   ],
   template: `
     <ion-header [translucent]="true">
@@ -48,12 +42,15 @@ import { CliCommand } from '../../core/models/content.models';
         <ion-searchbar
           placeholder="Search commands and tasks"
           [debounce]="120"
+          [attr.value]="q()"
           (ionInput)="query.set($any($event.target).value ?? '')"
         />
       </ion-toolbar>
     </ion-header>
 
     <ion-content [fullscreen]="true" class="ion-padding">
+      <app-direction-toggle />
+
       <div class="filters a2a-scroll-x">
         <button
           type="button"
@@ -82,21 +79,20 @@ import { CliCommand } from '../../core/models/content.models';
           <div class="row">
             <p class="task">{{ command.task }}</p>
 
-            <div class="cmd azure">
-              <span class="tag">az</span>
-              <code>{{ command.az }}</code>
-              <button type="button" class="copy" (click)="copy(command.az)" aria-label="Copy">
-                <ion-icon name="copy-outline" />
-              </button>
-            </div>
-
-            <div class="cmd aws">
-              <span class="tag">aws</span>
-              <code>{{ command.aws }}</code>
-              <button type="button" class="copy" (click)="copy(command.aws)" aria-label="Copy">
-                <ion-icon name="copy-outline" />
-              </button>
-            </div>
+            @for (line of lines(command); track line.cloud) {
+              <div class="cmd" [class]="line.cloud">
+                <span class="tag">{{ line.tool }}</span>
+                <code>{{ line.command }}</code>
+                <button
+                  type="button"
+                  class="copy"
+                  (click)="copy(line.command)"
+                  aria-label="Copy"
+                >
+                  <ion-icon name="copy-outline" />
+                </button>
+              </div>
+            }
 
             @if (command.notes) {
               <p class="notes">{{ command.notes }}</p>
@@ -219,28 +215,28 @@ import { CliCommand } from '../../core/models/content.models';
 })
 export class CliPage {
   private readonly content = inject(ContentRepository);
+  private readonly direction = inject(DirectionService);
 
   private readonly commands = toSignal(this.content.getCliCommands(), { initialValue: [] });
 
-  /** Bound from the `?q=` query parameter so a search result lands pre-filtered. */
+  /**
+   * Bound from the `?q=` query parameter so a search result lands pre-filtered.
+   *
+   * The template binds this as `[attr.value]`, not `[value]`. A property
+   * binding is applied before the `ion-searchbar` custom element hydrates, and
+   * Stencil only paints the inner input when the property *changes* — so the
+   * write was recorded and never rendered, leaving a visibly empty box above a
+   * filtered list. The attribute is read during hydration and survives it.
+   */
   readonly q = input('');
 
   protected readonly query = linkedSignal(() => this.q());
 
-  private readonly searchbar = viewChild(IonSearchbar);
-
-  constructor() {
-    // The searchbar's text is pushed in rather than bound: a `[value]` binding
-    // is applied before the custom element upgrades and is silently lost, which
-    // left the box empty while the list below it was filtered. Writing it from
-    // an effect runs after the element exists.
-    effect(() => {
-      const bar = this.searchbar();
-      const incoming = this.q();
-      if (bar && incoming) {
-        bar.value = incoming;
-      }
-    });
+  /** Source cloud's command first — the one the reader already knows. */
+  protected lines(command: CliCommand) {
+    const azure = { cloud: 'azure' as const, tool: 'az', command: command.az };
+    const aws = { cloud: 'aws' as const, tool: 'aws', command: command.aws };
+    return this.direction.isReversed() ? [aws, azure] : [azure, aws];
   }
   protected readonly category = signal<string | null>(null);
 

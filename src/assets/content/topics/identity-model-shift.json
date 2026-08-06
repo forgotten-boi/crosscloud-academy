@@ -1,11 +1,18 @@
 {
   "id": "identity-model-shift",
   "domainId": "identity",
+  "direction": "azure-to-aws",
   "title": "One directory becomes three services",
   "subtitle": "Entra ID splits into IAM, IAM Identity Center and Cognito — and each has a different job",
   "difficulty": "intermediate",
   "readingMinutes": 11,
-  "tags": ["entra", "iam", "identity center", "cognito", "sso"],
+  "tags": [
+    "entra",
+    "iam",
+    "identity center",
+    "cognito",
+    "sso"
+  ],
   "order": 1,
   "sections": [
     {
@@ -18,13 +25,43 @@
     {
       "kind": "table",
       "heading": "Which service for which population",
-      "columns": ["Who is signing in", "On Azure", "On AWS", "Notes"],
+      "columns": [
+        "Who is signing in",
+        "On Azure",
+        "On AWS",
+        "Notes"
+      ],
       "rows": [
-        ["Employees, to manage infrastructure", "Entra ID + Azure RBAC", "IAM Identity Center (federating from Entra ID or Okta)", "Hands out short-lived role sessions; no passwords stored in AWS"],
-        ["Workloads, to call other services", "Managed identity + RBAC", "IAM roles", "Credentials come from a metadata endpoint; nothing is stored"],
-        ["Your application's end users", "Entra External ID / B2C", "Amazon Cognito", "Completely separate system; not visible to IAM at all"],
-        ["CI/CD pipelines", "Workload identity federation", "IAM OIDC provider + role", "Same OIDC pattern, no stored secret"],
-        ["Legacy apps needing LDAP/Kerberos", "Entra Domain Services", "AWS Managed Microsoft AD", "Direct match"]
+        [
+          "Employees, to manage infrastructure",
+          "Entra ID + Azure RBAC",
+          "IAM Identity Center (federating from Entra ID or Okta)",
+          "Hands out short-lived role sessions; no passwords stored in AWS"
+        ],
+        [
+          "Workloads, to call other services",
+          "Managed identity + RBAC",
+          "IAM roles",
+          "Credentials come from a metadata endpoint; nothing is stored"
+        ],
+        [
+          "Your application's end users",
+          "Entra External ID / B2C",
+          "Amazon Cognito",
+          "Completely separate system; not visible to IAM at all"
+        ],
+        [
+          "CI/CD pipelines",
+          "Workload identity federation",
+          "IAM OIDC provider + role",
+          "Same OIDC pattern, no stored secret"
+        ],
+        [
+          "Legacy apps needing LDAP/Kerberos",
+          "Entra Domain Services",
+          "AWS Managed Microsoft AD",
+          "Direct match"
+        ]
       ]
     },
     {
@@ -120,21 +157,52 @@
       "kind": "checklist",
       "heading": "Before you build the first workload",
       "items": [
-        { "id": "no-users", "text": "Agreed that IAM users with access keys are an exception requiring justification" },
-        { "id": "idc", "text": "Human access goes through IAM Identity Center, ideally federated from Entra ID" },
-        { "id": "roles", "text": "Every workload has its own role — not one shared 'app role'" },
-        { "id": "trust", "text": "Trust policies are scoped with aws:SourceAccount / aws:SourceArn conditions" },
-        { "id": "cognito", "text": "End-user authentication requirements checked against Cognito before committing" }
+        {
+          "id": "no-users",
+          "text": "Agreed that IAM users with access keys are an exception requiring justification"
+        },
+        {
+          "id": "idc",
+          "text": "Human access goes through IAM Identity Center, ideally federated from Entra ID"
+        },
+        {
+          "id": "roles",
+          "text": "Every workload has its own role — not one shared 'app role'"
+        },
+        {
+          "id": "trust",
+          "text": "Trust policies are scoped with aws:SourceAccount / aws:SourceArn conditions"
+        },
+        {
+          "id": "cognito",
+          "text": "End-user authentication requirements checked against Cognito before committing"
+        }
       ]
     },
     {
       "kind": "links",
       "links": [
-        { "label": "IAM policy evaluation logic", "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html", "cloud": "aws" },
-        { "label": "Amazon Cognito user pools vs identity pools", "url": "https://docs.aws.amazon.com/cognito/latest/developerguide/what-is-amazon-cognito.html", "cloud": "aws" },
-        { "label": "Managed identities for Azure resources", "url": "https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview", "cloud": "azure" }
+        {
+          "label": "IAM policy evaluation logic",
+          "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+          "cloud": "aws"
+        },
+        {
+          "label": "Amazon Cognito user pools vs identity pools",
+          "url": "https://docs.aws.amazon.com/cognito/latest/developerguide/what-is-amazon-cognito.html",
+          "cloud": "aws"
+        },
+        {
+          "label": "Managed identities for Azure resources",
+          "url": "https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview",
+          "cloud": "azure"
+        }
       ]
     }
   ],
-  "related": ["identity-workload-credentials", "identity-policies-in-practice", "appdev-credentials-in-code"]
+  "related": [
+    "identity-workload-credentials",
+    "identity-policies-in-practice",
+    "appdev-credentials-in-code"
+  ]
 }

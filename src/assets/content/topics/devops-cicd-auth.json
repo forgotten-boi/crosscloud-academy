@@ -1,11 +1,19 @@
 {
   "id": "devops-cicd-auth",
   "domainId": "devops",
+  "direction": "azure-to-aws",
   "title": "Deploying from CI without storing keys",
   "subtitle": "OIDC federation from GitHub Actions or Azure Pipelines into an IAM role",
   "difficulty": "intermediate",
   "readingMinutes": 9,
-  "tags": ["oidc", "github actions", "azure pipelines", "federation", "ci cd", "trust policy"],
+  "tags": [
+    "oidc",
+    "github actions",
+    "azure pipelines",
+    "federation",
+    "ci cd",
+    "trust policy"
+  ],
   "order": 2,
   "sections": [
     {
@@ -104,15 +112,40 @@
       "kind": "checklist",
       "heading": "Checklist",
       "items": [
-        { "id": "oidc", "text": "OIDC provider registered; no static access keys in CI secrets" },
-        { "id": "sub", "text": "Trust policy pins the specific repository and branch or environment" },
-        { "id": "aud", "text": "The aud condition is present and equals sts.amazonaws.com" },
-        { "id": "perms", "text": "Deploy role has scoped permissions, not AdministratorAccess" },
-        { "id": "envs", "text": "Separate roles per environment, with production gated" },
-        { "id": "keep", "text": "Existing pipeline kept rather than rewritten during the migration" },
-        { "id": "audit", "text": "Old access keys from any earlier prototype found and deleted" }
+        {
+          "id": "oidc",
+          "text": "OIDC provider registered; no static access keys in CI secrets"
+        },
+        {
+          "id": "sub",
+          "text": "Trust policy pins the specific repository and branch or environment"
+        },
+        {
+          "id": "aud",
+          "text": "The aud condition is present and equals sts.amazonaws.com"
+        },
+        {
+          "id": "perms",
+          "text": "Deploy role has scoped permissions, not AdministratorAccess"
+        },
+        {
+          "id": "envs",
+          "text": "Separate roles per environment, with production gated"
+        },
+        {
+          "id": "keep",
+          "text": "Existing pipeline kept rather than rewritten during the migration"
+        },
+        {
+          "id": "audit",
+          "text": "Old access keys from any earlier prototype found and deleted"
+        }
       ]
     }
   ],
-  "related": ["devops-iac", "identity-model-shift", "identity-policies-in-practice"]
+  "related": [
+    "devops-iac",
+    "identity-model-shift",
+    "identity-policies-in-practice"
+  ]
 }

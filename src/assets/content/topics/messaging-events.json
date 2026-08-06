@@ -1,11 +1,18 @@
 {
   "id": "messaging-events",
   "domainId": "messaging",
+  "direction": "azure-to-aws",
   "title": "Event Grid to EventBridge",
   "subtitle": "Content-based routing, transformation, and scheduled events",
   "difficulty": "intermediate",
   "readingMinutes": 9,
-  "tags": ["event grid", "eventbridge", "rules", "scheduler", "pipes"],
+  "tags": [
+    "event grid",
+    "eventbridge",
+    "rules",
+    "scheduler",
+    "pipes"
+  ],
   "order": 2,
   "sections": [
     {
@@ -18,16 +25,52 @@
     {
       "kind": "table",
       "heading": "Concept mapping",
-      "columns": ["Event Grid", "EventBridge", "Note"],
+      "columns": [
+        "Event Grid",
+        "EventBridge",
+        "Note"
+      ],
       "rows": [
-        ["Custom topic", "Custom event bus", "Or publish to the default bus"],
-        ["System topic", "Default event bus", "AWS service events arrive here automatically"],
-        ["Event subscription", "Rule with targets", "One rule can have several targets"],
-        ["Advanced filters", "Event pattern", "Matches nested JSON in the body directly"],
-        ["Event handler (webhook, function)", "Target (Lambda, SQS, Step Functions, API destination, 20+ more)", "API destinations call external HTTPS endpoints with managed auth"],
-        ["Dead-letter destination", "Dead-letter queue on the target", "Configure per target"],
-        ["Timer-triggered function", "EventBridge Scheduler", "Cron and rate expressions, one-time schedules, timezone aware"],
-        ["(no equivalent)", "EventBridge Pipes", "Source → filter → enrich → target with no Lambda glue"]
+        [
+          "Custom topic",
+          "Custom event bus",
+          "Or publish to the default bus"
+        ],
+        [
+          "System topic",
+          "Default event bus",
+          "AWS service events arrive here automatically"
+        ],
+        [
+          "Event subscription",
+          "Rule with targets",
+          "One rule can have several targets"
+        ],
+        [
+          "Advanced filters",
+          "Event pattern",
+          "Matches nested JSON in the body directly"
+        ],
+        [
+          "Event handler (webhook, function)",
+          "Target (Lambda, SQS, Step Functions, API destination, 20+ more)",
+          "API destinations call external HTTPS endpoints with managed auth"
+        ],
+        [
+          "Dead-letter destination",
+          "Dead-letter queue on the target",
+          "Configure per target"
+        ],
+        [
+          "Timer-triggered function",
+          "EventBridge Scheduler",
+          "Cron and rate expressions, one-time schedules, timezone aware"
+        ],
+        [
+          "(no equivalent)",
+          "EventBridge Pipes",
+          "Source → filter → enrich → target with no Lambda glue"
+        ]
       ]
     },
     {
@@ -103,14 +146,36 @@
       "kind": "checklist",
       "heading": "Checklist",
       "items": [
-        { "id": "bus", "text": "Custom bus per bounded context, rather than everything on the default bus" },
-        { "id": "schema", "text": "Event shape agreed and versioned — detail-type carries the contract" },
-        { "id": "failed", "text": "PutEvents callers check FailedEntryCount" },
-        { "id": "dlq", "text": "Dead-letter queue configured on targets that matter" },
-        { "id": "archive", "text": "Archive and replay enabled if you may need to reprocess" },
-        { "id": "scheduler", "text": "Timer triggers moved to EventBridge Scheduler with an explicit timezone" }
+        {
+          "id": "bus",
+          "text": "Custom bus per bounded context, rather than everything on the default bus"
+        },
+        {
+          "id": "schema",
+          "text": "Event shape agreed and versioned — detail-type carries the contract"
+        },
+        {
+          "id": "failed",
+          "text": "PutEvents callers check FailedEntryCount"
+        },
+        {
+          "id": "dlq",
+          "text": "Dead-letter queue configured on targets that matter"
+        },
+        {
+          "id": "archive",
+          "text": "Archive and replay enabled if you may need to reprocess"
+        },
+        {
+          "id": "scheduler",
+          "text": "Timer triggers moved to EventBridge Scheduler with an explicit timezone"
+        }
       ]
     }
   ],
-  "related": ["messaging-queues-and-topics", "compute-functions-to-lambda", "messaging-streams"]
+  "related": [
+    "messaging-queues-and-topics",
+    "compute-functions-to-lambda",
+    "messaging-streams"
+  ]
 }

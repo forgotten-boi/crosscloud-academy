@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { debounceTime, switchMap } from 'rxjs';
+import { combineLatest, debounceTime, switchMap } from 'rxjs';
 import {
   IonBackButton,
   IonButtons,
@@ -14,6 +14,7 @@ import {
 
 import { ContentRepository } from '../../core/data/content.repository';
 import { SearchResult, SearchResultType } from '../../core/models/content.models';
+import { DirectionService } from '../../core/services/direction.service';
 
 const TYPE_LABEL: Record<SearchResultType, string> = {
   topic: 'Deep dive',
@@ -226,6 +227,7 @@ const TYPE_LABEL: Record<SearchResultType, string> = {
 export class SearchPage {
   private readonly content = inject(ContentRepository);
   private readonly router = inject(Router);
+  private readonly direction = inject(DirectionService);
 
   protected readonly types: SearchResultType[] = [
     'topic',
@@ -250,9 +252,11 @@ export class SearchPage {
   protected readonly type = signal<SearchResultType | null>(null);
 
   private readonly results = toSignal(
-    toObservable(this.query).pipe(
+    combineLatest([toObservable(this.query), toObservable(this.direction.direction)]).pipe(
       debounceTime(140),
-      switchMap((query) => this.content.search(query, { limit: 60 })),
+      // Topics written for the other journey are excluded; mappings, commands
+      // and glossary terms are direction-neutral and always match.
+      switchMap(([query, direction]) => this.content.search(query, { direction, limit: 60 })),
     ),
     { initialValue: [] as SearchResult[] },
   );

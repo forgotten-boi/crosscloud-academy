@@ -3,6 +3,7 @@ import { Observable } from 'rxjs';
 import {
   CliCommand,
   ContentManifest,
+  Direction,
   Domain,
   GlossaryTerm,
   Playbook,
@@ -35,7 +36,11 @@ export abstract class ContentRepository {
   abstract getServiceMappings(domainId?: string): Observable<ServiceMapping[]>;
   abstract getServiceMapping(id: string): Observable<ServiceMapping | undefined>;
 
-  abstract getTopics(domainId?: string): Observable<TopicSummary[]>;
+  /**
+   * `direction` narrows to topics written for that journey. Omit it to get
+   * every topic regardless of direction.
+   */
+  abstract getTopics(domainId?: string, direction?: Direction): Observable<TopicSummary[]>;
   abstract getTopic(id: string): Observable<Topic | undefined>;
 
   abstract getCliCommands(): Observable<CliCommand[]>;

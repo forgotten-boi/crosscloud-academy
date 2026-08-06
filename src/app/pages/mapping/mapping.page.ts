@@ -15,8 +15,10 @@ import {
 
 import { ContentRepository } from '../../core/data/content.repository';
 import { ServiceMapping } from '../../core/models/content.models';
+import { DirectionService } from '../../core/services/direction.service';
 import { ProgressService } from '../../core/services/progress.service';
 import { EQUIVALENCE_HINT, EQUIVALENCE_LABEL } from '../../shared/equivalence';
+import { orient } from '../../shared/orient';
 import { LOADING, Loadable, loadable } from '../../shared/loadable';
 import { NotFoundComponent } from '../../shared/not-found.component';
 import { RichTextPipe } from '../../shared/rich-text.pipe';
@@ -58,29 +60,36 @@ import { RichTextPipe } from '../../shared/rich-text.pipe';
     </ion-header>
 
     <ion-content [fullscreen]="true" class="ion-padding">
-      @if (mapping(); as m) {
+      @if (view(); as m) {
         <div class="pair">
-          <div class="side azure">
-            <span class="cloud">Azure</span>
-            <h2>{{ m.azure.name }}</h2>
-            <p>{{ m.azure.blurb }}</p>
+          <div class="side" [class]="m.fromCloud">
+            <span class="cloud">{{ m.fromCloud === 'azure' ? 'Azure' : 'AWS' }} — what you have</span>
+            <h2>{{ m.from.name }}</h2>
+            <p>{{ m.from.blurb }}</p>
           </div>
-          <div class="side aws">
-            <span class="cloud">AWS</span>
-            <h2>{{ m.aws.name }}</h2>
-            <p>{{ m.aws.blurb }}</p>
+          <div class="side" [class]="m.toCloud">
+            <span class="cloud">{{ m.toCloud === 'azure' ? 'Azure' : 'AWS' }} — where it goes</span>
+            <h2>{{ m.to.name }}</h2>
+            <p>{{ m.to.blurb }}</p>
           </div>
         </div>
 
         <div class="equivalence" [class]="'eq-' + m.equivalence">
-          <strong>{{ label(m) }}</strong>
-          <span>{{ hint(m) }}</span>
+          <strong>{{ label() }}</strong>
+          <span>{{ hint() }}</span>
         </div>
 
         <p class="a2a-prose lede">{{ m.summary }}</p>
 
+        @if (!m.hasReverseNotes) {
+          <p class="a2a-muted note">
+            This pairing has no direction-specific write-up yet, so the notes below are
+            phrased from the Azure → AWS side. The differences themselves apply both ways.
+          </p>
+        }
+
         @if (m.keyDifferences.length) {
-          <h2 class="a2a-section-heading section">What changes</h2>
+          <h2 class="a2a-section-heading section">How they differ</h2>
           <ul class="points">
             @for (point of m.keyDifferences; track $index) {
               <li [innerHTML]="point | richText"></li>
@@ -305,6 +314,7 @@ export class MappingPage {
   readonly mappingId = input.required<string>();
 
   private readonly content = inject(ContentRepository);
+  private readonly directionService = inject(DirectionService);
   protected readonly progress = inject(ProgressService);
 
   private readonly state = toSignal(
@@ -321,20 +331,28 @@ export class MappingPage {
 
   protected readonly missing = computed(() => this.state().state === 'missing');
 
-  protected label(mapping: ServiceMapping): string {
-    return EQUIVALENCE_LABEL[mapping.equivalence];
-  }
+  protected readonly view = computed(() => {
+    const mapping = this.mapping();
+    return mapping ? orient(mapping, this.directionService.direction()) : undefined;
+  });
 
-  protected hint(mapping: ServiceMapping): string {
-    return EQUIVALENCE_HINT[mapping.equivalence];
-  }
+  protected readonly label = computed(() => {
+    const mapping = this.mapping();
+    return mapping ? EQUIVALENCE_LABEL[mapping.equivalence] : '';
+  });
+
+  protected readonly hint = computed(() => {
+    const mapping = this.mapping();
+    return mapping ? EQUIVALENCE_HINT[mapping.equivalence] : '';
+  });
 
   protected toggleBookmark(mapping: ServiceMapping): void {
+    const view = orient(mapping, this.directionService.direction());
     this.progress.toggleBookmark({
       type: 'mapping',
       id: mapping.id,
-      title: `${mapping.azure.name} → ${mapping.aws.name}`,
-      subtitle: mapping.summary,
+      title: `${view.from.name} → ${view.to.name}`,
+      subtitle: view.summary,
     });
   }
 }

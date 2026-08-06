@@ -1,12 +1,15 @@
 {
-  "version": "1.0.0",
-  "generatedAt": "2026-08-05T16:53:48.193Z",
-  "title": "Azure → AWS",
-  "subtitle": "A transition guide for developers",
+  "version": "2.0.0",
+  "generatedAt": "2026-08-06T12:47:46.026Z",
+  "title": "Azure ↔ AWS",
+  "subtitle": "A transition guide for developers, both ways",
   "counts": {
     "domains": 12,
     "mappings": 99,
-    "topics": 29,
+    "topics": 42,
+    "topicsAzureToAws": 29,
+    "topicsAwsToAzure": 13,
+    "mappingsWithReverseNotes": 99,
     "cliCommands": 72,
     "glossaryTerms": 88,
     "playbooks": 4

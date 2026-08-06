@@ -1,11 +1,19 @@
 {
   "id": "messaging-queues-and-topics",
   "domainId": "messaging",
+  "direction": "azure-to-aws",
   "title": "Service Bus to SQS and SNS",
   "subtitle": "Rebuilding topics and subscriptions out of two services",
   "difficulty": "intermediate",
   "readingMinutes": 11,
-  "tags": ["service bus", "sqs", "sns", "fan-out", "dlq", "fifo"],
+  "tags": [
+    "service bus",
+    "sqs",
+    "sns",
+    "fan-out",
+    "dlq",
+    "fifo"
+  ],
   "order": 1,
   "sections": [
     {
@@ -110,29 +118,81 @@
     {
       "kind": "table",
       "heading": "Queue settings that need a deliberate value",
-      "columns": ["Setting", "Why it matters", "Reasonable starting point"],
+      "columns": [
+        "Setting",
+        "Why it matters",
+        "Reasonable starting point"
+      ],
       "rows": [
-        ["VisibilityTimeout", "Too short and a slow consumer gets duplicates", "At least 6× the p99 processing time"],
-        ["ReceiveMessageWaitTimeSeconds", "0 means short polling: more empty receives, more cost, more latency", "20 (long polling)"],
-        ["RedrivePolicy / maxReceiveCount", "Without a DLQ, a poison message retries forever", "5, with a DLQ"],
-        ["MessageRetentionPeriod", "How long you have to fix a broken consumer", "Up to 14 days for anything important"],
-        ["KmsMasterKeyId", "Encryption at rest", "Set it if the payload is sensitive"]
+        [
+          "VisibilityTimeout",
+          "Too short and a slow consumer gets duplicates",
+          "At least 6× the p99 processing time"
+        ],
+        [
+          "ReceiveMessageWaitTimeSeconds",
+          "0 means short polling: more empty receives, more cost, more latency",
+          "20 (long polling)"
+        ],
+        [
+          "RedrivePolicy / maxReceiveCount",
+          "Without a DLQ, a poison message retries forever",
+          "5, with a DLQ"
+        ],
+        [
+          "MessageRetentionPeriod",
+          "How long you have to fix a broken consumer",
+          "Up to 14 days for anything important"
+        ],
+        [
+          "KmsMasterKeyId",
+          "Encryption at rest",
+          "Set it if the payload is sensitive"
+        ]
       ]
     },
     {
       "kind": "checklist",
       "heading": "Migration checklist",
       "items": [
-        { "id": "dlq", "text": "Every queue has a dead-letter queue and a redrive policy" },
-        { "id": "alarm", "text": "A CloudWatch alarm on DLQ depth — an empty DLQ nobody watches is not a safety net" },
-        { "id": "idempotent", "text": "Consumers are idempotent; at-least-once is the contract" },
-        { "id": "queues", "text": "Fan-out uses SNS → SQS per consumer, never SNS direct to a service" },
-        { "id": "filters", "text": "Filter policies match the right thing — attributes, or body scope set explicitly" },
-        { "id": "policy", "text": "Queue policies allow the topic, scoped by aws:SourceArn" },
-        { "id": "delay", "text": "Any delay over 15 minutes moved to EventBridge Scheduler or Step Functions" },
-        { "id": "visibility", "text": "Visibility timeout set from measured processing time, not left at 30 seconds" }
+        {
+          "id": "dlq",
+          "text": "Every queue has a dead-letter queue and a redrive policy"
+        },
+        {
+          "id": "alarm",
+          "text": "A CloudWatch alarm on DLQ depth — an empty DLQ nobody watches is not a safety net"
+        },
+        {
+          "id": "idempotent",
+          "text": "Consumers are idempotent; at-least-once is the contract"
+        },
+        {
+          "id": "queues",
+          "text": "Fan-out uses SNS → SQS per consumer, never SNS direct to a service"
+        },
+        {
+          "id": "filters",
+          "text": "Filter policies match the right thing — attributes, or body scope set explicitly"
+        },
+        {
+          "id": "policy",
+          "text": "Queue policies allow the topic, scoped by aws:SourceArn"
+        },
+        {
+          "id": "delay",
+          "text": "Any delay over 15 minutes moved to EventBridge Scheduler or Step Functions"
+        },
+        {
+          "id": "visibility",
+          "text": "Visibility timeout set from measured processing time, not left at 30 seconds"
+        }
       ]
     }
   ],
-  "related": ["messaging-events", "compute-functions-to-lambda", "messaging-streams"]
+  "related": [
+    "messaging-events",
+    "compute-functions-to-lambda",
+    "messaging-streams"
+  ]
 }

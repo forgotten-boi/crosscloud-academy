@@ -1,11 +1,19 @@
 {
   "id": "devops-iac",
   "domainId": "devops",
+  "direction": "azure-to-aws",
   "title": "Bicep to CloudFormation, CDK or Terraform",
   "subtitle": "Picking the IaC tool you will still like in a year",
   "difficulty": "intermediate",
   "readingMinutes": 12,
-  "tags": ["bicep", "cloudformation", "cdk", "terraform", "iac", "stacks"],
+  "tags": [
+    "bicep",
+    "cloudformation",
+    "cdk",
+    "terraform",
+    "iac",
+    "stacks"
+  ],
   "order": 1,
   "sections": [
     {
@@ -18,11 +26,27 @@
     {
       "kind": "table",
       "heading": "The three options",
-      "columns": ["Tool", "Choose when", "The catch"],
+      "columns": [
+        "Tool",
+        "Choose when",
+        "The catch"
+      ],
       "rows": [
-        ["CloudFormation", "You want no extra tooling, or you are writing something small and stable", "Verbose. Bicep-to-CloudFormation feels like going back to ARM JSON"],
-        ["AWS CDK", "Your team writes TypeScript/Python/C# and liked Bicep's ergonomics", "Still CloudFormation underneath — same failure modes, same limits"],
-        ["Terraform", "You will run both clouds for a long time, or already know it well", "Its own state file to manage and secure; a separate ecosystem"]
+        [
+          "CloudFormation",
+          "You want no extra tooling, or you are writing something small and stable",
+          "Verbose. Bicep-to-CloudFormation feels like going back to ARM JSON"
+        ],
+        [
+          "AWS CDK",
+          "Your team writes TypeScript/Python/C# and liked Bicep's ergonomics",
+          "Still CloudFormation underneath — same failure modes, same limits"
+        ],
+        [
+          "Terraform",
+          "You will run both clouds for a long time, or already know it well",
+          "Its own state file to manage and secure; a separate ecosystem"
+        ]
       ]
     },
     {
@@ -67,14 +91,42 @@
     {
       "kind": "table",
       "heading": "Workflow translation",
-      "columns": ["Azure", "CloudFormation / CDK", "Terraform"],
+      "columns": [
+        "Azure",
+        "CloudFormation / CDK",
+        "Terraform"
+      ],
       "rows": [
-        ["az deployment group what-if", "aws cloudformation create-change-set / cdk diff", "terraform plan"],
-        ["az deployment group create", "aws cloudformation deploy / cdk deploy", "terraform apply"],
-        ["Bicep module", "Nested stack / CDK construct", "Module"],
-        ["Deployment scopes", "Stack (per account+region), StackSets for many", "Workspaces and providers"],
-        ["Delete the resource group", "Delete the stack", "terraform destroy"],
-        ["Deployment history in the portal", "Stack events", "State file history"]
+        [
+          "az deployment group what-if",
+          "aws cloudformation create-change-set / cdk diff",
+          "terraform plan"
+        ],
+        [
+          "az deployment group create",
+          "aws cloudformation deploy / cdk deploy",
+          "terraform apply"
+        ],
+        [
+          "Bicep module",
+          "Nested stack / CDK construct",
+          "Module"
+        ],
+        [
+          "Deployment scopes",
+          "Stack (per account+region), StackSets for many",
+          "Workspaces and providers"
+        ],
+        [
+          "Delete the resource group",
+          "Delete the stack",
+          "terraform destroy"
+        ],
+        [
+          "Deployment history in the portal",
+          "Stack events",
+          "State file history"
+        ]
       ]
     },
     {
@@ -99,15 +151,40 @@
       "kind": "checklist",
       "heading": "Decisions to make now",
       "items": [
-        { "id": "tool", "text": "One tool chosen for the team, with the reasoning written down" },
-        { "id": "size", "text": "Stack boundaries drawn; stateful and stateless separated" },
-        { "id": "state", "text": "If Terraform: remote state with locking and encryption configured" },
-        { "id": "retain", "text": "RemovalPolicy / prevent_destroy set on databases and buckets" },
-        { "id": "diff", "text": "Plan or diff output reviewed in the pull request, not just at deploy time" },
-        { "id": "drift", "text": "Drift detection scheduled, or console access restricted so drift is rare" },
-        { "id": "bootstrap", "text": "If CDK: `cdk bootstrap` run in every target account and region" }
+        {
+          "id": "tool",
+          "text": "One tool chosen for the team, with the reasoning written down"
+        },
+        {
+          "id": "size",
+          "text": "Stack boundaries drawn; stateful and stateless separated"
+        },
+        {
+          "id": "state",
+          "text": "If Terraform: remote state with locking and encryption configured"
+        },
+        {
+          "id": "retain",
+          "text": "RemovalPolicy / prevent_destroy set on databases and buckets"
+        },
+        {
+          "id": "diff",
+          "text": "Plan or diff output reviewed in the pull request, not just at deploy time"
+        },
+        {
+          "id": "drift",
+          "text": "Drift detection scheduled, or console access restricted so drift is rare"
+        },
+        {
+          "id": "bootstrap",
+          "text": "If CDK: `cdk bootstrap` run in every target account and region"
+        }
       ]
     }
   ],
-  "related": ["devops-cicd-auth", "foundations-account-model", "foundations-arns-and-ids"]
+  "related": [
+    "devops-cicd-auth",
+    "foundations-account-model",
+    "foundations-arns-and-ids"
+  ]
 }

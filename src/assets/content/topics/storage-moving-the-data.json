@@ -1,11 +1,18 @@
 {
   "id": "storage-moving-the-data",
   "domainId": "storage",
+  "direction": "azure-to-aws",
   "title": "Actually moving the bytes",
   "subtitle": "Bulk transfer options and how to verify nothing was lost",
   "difficulty": "intermediate",
   "readingMinutes": 8,
-  "tags": ["datasync", "azcopy", "transfer", "verification", "egress"],
+  "tags": [
+    "datasync",
+    "azcopy",
+    "transfer",
+    "verification",
+    "egress"
+  ],
   "order": 2,
   "sections": [
     {
@@ -18,13 +25,37 @@
     {
       "kind": "table",
       "heading": "Choosing a transfer method",
-      "columns": ["Method", "Good for", "Watch out for"],
+      "columns": [
+        "Method",
+        "Good for",
+        "Watch out for"
+      ],
       "rows": [
-        ["AWS DataSync", "Large, ongoing or scheduled transfers with built-in verification", "Runs an agent; costs per GB transferred"],
-        ["azcopy + aws s3 cp via an intermediate host", "One-off transfers where you already have a VM", "You own the retry logic, parallelism and verification"],
-        ["rclone", "Ad-hoc, cross-cloud, good parallelism, checksum support", "Third-party tool — check it is acceptable to your governance"],
-        ["S3 Batch Operations", "Transformations after the data is already in S3", "Not a cross-cloud transfer tool"],
-        ["AWS Snowball", "Very large datasets where the network is the bottleneck", "Physical logistics and lead time"]
+        [
+          "AWS DataSync",
+          "Large, ongoing or scheduled transfers with built-in verification",
+          "Runs an agent; costs per GB transferred"
+        ],
+        [
+          "azcopy + aws s3 cp via an intermediate host",
+          "One-off transfers where you already have a VM",
+          "You own the retry logic, parallelism and verification"
+        ],
+        [
+          "rclone",
+          "Ad-hoc, cross-cloud, good parallelism, checksum support",
+          "Third-party tool — check it is acceptable to your governance"
+        ],
+        [
+          "S3 Batch Operations",
+          "Transformations after the data is already in S3",
+          "Not a cross-cloud transfer tool"
+        ],
+        [
+          "AWS Snowball",
+          "Very large datasets where the network is the bottleneck",
+          "Physical logistics and lead time"
+        ]
       ]
     },
     {
@@ -100,15 +131,39 @@
       "kind": "checklist",
       "heading": "Transfer checklist",
       "items": [
-        { "id": "inventory", "text": "Object count and total size measured on the source before starting" },
-        { "id": "egress", "text": "Egress cost estimated and approved" },
-        { "id": "scope", "text": "Data that does not need to move identified and excluded" },
-        { "id": "class", "text": "Target storage class decided per prefix — not everything belongs in Standard" },
-        { "id": "verify", "text": "Verification method chosen that does not naively compare multipart ETags" },
-        { "id": "dualwrite", "text": "Dual-write implemented so cutover is reversible" },
-        { "id": "retain", "text": "Source retention period agreed and diarised" }
+        {
+          "id": "inventory",
+          "text": "Object count and total size measured on the source before starting"
+        },
+        {
+          "id": "egress",
+          "text": "Egress cost estimated and approved"
+        },
+        {
+          "id": "scope",
+          "text": "Data that does not need to move identified and excluded"
+        },
+        {
+          "id": "class",
+          "text": "Target storage class decided per prefix — not everything belongs in Standard"
+        },
+        {
+          "id": "verify",
+          "text": "Verification method chosen that does not naively compare multipart ETags"
+        },
+        {
+          "id": "dualwrite",
+          "text": "Dual-write implemented so cutover is reversible"
+        },
+        {
+          "id": "retain",
+          "text": "Source retention period agreed and diarised"
+        }
       ]
     }
   ],
-  "related": ["storage-blob-to-s3", "operations-migration-strategy"]
+  "related": [
+    "storage-blob-to-s3",
+    "operations-migration-strategy"
+  ]
 }

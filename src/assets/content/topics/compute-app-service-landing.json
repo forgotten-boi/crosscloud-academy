@@ -1,11 +1,19 @@
 {
   "id": "compute-app-service-landing",
   "domainId": "compute",
+  "direction": "azure-to-aws",
   "title": "Where does an App Service app land?",
   "subtitle": "Choosing between App Runner, Elastic Beanstalk, ECS Fargate and Amplify",
   "difficulty": "intermediate",
   "readingMinutes": 12,
-  "tags": ["app service", "app runner", "beanstalk", "fargate", "paas", "decision"],
+  "tags": [
+    "app service",
+    "app runner",
+    "beanstalk",
+    "fargate",
+    "paas",
+    "decision"
+  ],
   "order": 2,
   "sections": [
     {
@@ -18,12 +26,37 @@
     {
       "kind": "table",
       "heading": "The four realistic targets",
-      "columns": ["Option", "Best when", "You give up", "You take on"],
+      "columns": [
+        "Option",
+        "Best when",
+        "You give up",
+        "You take on"
+      ],
       "rows": [
-        ["AWS App Runner", "A stateless HTTP service in a container or a supported runtime, no unusual networking", "Sidecars, fine-grained networking, non-HTTP protocols", "Very little — it is the closest thing to App Service"],
-        ["Elastic Beanstalk", "Classic zip-deploy apps you want to move with minimal change", "The illusion of no servers — EC2 instances are yours", "Platform version upgrades, instance patching"],
-        ["ECS on Fargate", "Anything with real requirements: sidecars, VPC control, multiple containers", "Simplicity", "Task definitions, a load balancer, a deployment pipeline"],
-        ["AWS Amplify Hosting", "A static site or SPA with a separate API", "Server-rendered stateful backends", "Almost nothing; branch previews included"]
+        [
+          "AWS App Runner",
+          "A stateless HTTP service in a container or a supported runtime, no unusual networking",
+          "Sidecars, fine-grained networking, non-HTTP protocols",
+          "Very little — it is the closest thing to App Service"
+        ],
+        [
+          "Elastic Beanstalk",
+          "Classic zip-deploy apps you want to move with minimal change",
+          "The illusion of no servers — EC2 instances are yours",
+          "Platform version upgrades, instance patching"
+        ],
+        [
+          "ECS on Fargate",
+          "Anything with real requirements: sidecars, VPC control, multiple containers",
+          "Simplicity",
+          "Task definitions, a load balancer, a deployment pipeline"
+        ],
+        [
+          "AWS Amplify Hosting",
+          "A static site or SPA with a separate API",
+          "Server-rendered stateful backends",
+          "Almost nothing; branch previews included"
+        ]
       ]
     },
     {
@@ -108,14 +141,36 @@
       "kind": "checklist",
       "heading": "Before committing to a target",
       "items": [
-        { "id": "vpc", "text": "Confirmed whether the app needs private VPC access to a database or cache" },
-        { "id": "protocol", "text": "Confirmed the app is HTTP-only, or noted what else it needs" },
-        { "id": "background", "text": "Identified WebJobs / background workers — these usually become separate ECS services or Lambdas" },
-        { "id": "slots", "text": "Decided what replaces deployment slots and whether rollback is automatic" },
-        { "id": "config", "text": "Decided where configuration lives and whether it must be changeable without a deploy" },
-        { "id": "certs", "text": "ACM certificate requested in the right region for the chosen front door" }
+        {
+          "id": "vpc",
+          "text": "Confirmed whether the app needs private VPC access to a database or cache"
+        },
+        {
+          "id": "protocol",
+          "text": "Confirmed the app is HTTP-only, or noted what else it needs"
+        },
+        {
+          "id": "background",
+          "text": "Identified WebJobs / background workers — these usually become separate ECS services or Lambdas"
+        },
+        {
+          "id": "slots",
+          "text": "Decided what replaces deployment slots and whether rollback is automatic"
+        },
+        {
+          "id": "config",
+          "text": "Decided where configuration lives and whether it must be changeable without a deploy"
+        },
+        {
+          "id": "certs",
+          "text": "ACM certificate requested in the right region for the chosen front door"
+        }
       ]
     }
   ],
-  "related": ["compute-functions-to-lambda", "networking-vnet-to-vpc", "security-secrets-and-config"]
+  "related": [
+    "compute-functions-to-lambda",
+    "networking-vnet-to-vpc",
+    "security-secrets-and-config"
+  ]
 }

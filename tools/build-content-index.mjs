@@ -89,9 +89,35 @@ async function main() {
   for (const id of topicIds) {
     if (!indexIds.has(id)) problems.push(`topics/${id}.json exists but is not in topics-index.json`);
   }
+  const DIRECTIONS = ['azure-to-aws', 'aws-to-azure'];
+
   for (const mapping of mappings) {
     if (mapping.topicId && !topicIds.has(mapping.topicId)) {
       problems.push(`mapping "${mapping.id}" points at unknown topic "${mapping.topicId}"`);
+    }
+    if (mapping.reverseTopicId && !topicIds.has(mapping.reverseTopicId)) {
+      problems.push(
+        `mapping "${mapping.id}" points at unknown reverse topic "${mapping.reverseTopicId}"`,
+      );
+    }
+  }
+
+  // A topic without a direction would silently vanish from both journeys.
+  for (const topic of [...topics, ...topicsIndex]) {
+    if (!DIRECTIONS.includes(topic.direction)) {
+      problems.push(`"${topic.id}" has no valid direction (got ${JSON.stringify(topic.direction)})`);
+    }
+  }
+
+  // The index summary and the topic file must agree, or lists and detail pages
+  // disagree about which journey a topic belongs to.
+  const indexById = new Map(topicsIndex.map((topic) => [topic.id, topic]));
+  for (const topic of topics) {
+    const summary = indexById.get(topic.id);
+    if (summary && summary.direction !== topic.direction) {
+      problems.push(
+        `"${topic.id}" direction differs between topics-index (${summary.direction}) and the topic file (${topic.direction})`,
+      );
     }
   }
   for (const topic of topics) {
@@ -121,6 +147,8 @@ async function main() {
       title: topic.title,
       subtitle: topic.subtitle,
       domainId: topic.domainId,
+      // Only topics carry a direction; everything else matches both journeys.
+      direction: topic.direction,
       text: collapse([topic.tags.join(' '), textFromSections(topic.sections)].join(' ')),
     });
   }
@@ -129,7 +157,7 @@ async function main() {
     entries.push({
       id: mapping.id,
       type: 'mapping',
-      title: `${mapping.azure.name} → ${mapping.aws.name}`,
+      title: `${mapping.azure.name} ↔ ${mapping.aws.name}`,
       subtitle: mapping.summary,
       domainId: mapping.domainId,
       text: collapse(
@@ -139,8 +167,10 @@ async function main() {
           mapping.aws.name,
           mapping.aws.blurb,
           mapping.summary,
+          mapping.reverse?.summary ?? '',
           ...mapping.keyDifferences,
           ...mapping.gotchas,
+          ...(mapping.reverse?.gotchas ?? []),
           ...mapping.tags,
         ].join(' '),
       ),
@@ -183,14 +213,17 @@ async function main() {
   }
 
   const manifest = {
-    version: '1.0.0',
+    version: '2.0.0',
     generatedAt: new Date().toISOString(),
-    title: 'Azure → AWS',
-    subtitle: 'A transition guide for developers',
+    title: 'Azure ↔ AWS',
+    subtitle: 'A transition guide for developers, both ways',
     counts: {
       domains: domains.length,
       mappings: mappings.length,
       topics: topics.length,
+      topicsAzureToAws: topics.filter((t) => t.direction === 'azure-to-aws').length,
+      topicsAwsToAzure: topics.filter((t) => t.direction === 'aws-to-azure').length,
+      mappingsWithReverseNotes: mappings.filter((m) => m.reverse).length,
       cliCommands: cli.length,
       glossaryTerms: glossary.length,
       playbooks: playbooks.length,

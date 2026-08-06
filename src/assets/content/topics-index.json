@@ -6,8 +6,15 @@
     "subtitle": "The smallest set of things to get right before you build anything",
     "difficulty": "beginner",
     "readingMinutes": 7,
-    "tags": ["getting started", "account", "cli", "sso", "region"],
-    "order": 1
+    "tags": [
+      "getting started",
+      "account",
+      "cli",
+      "sso",
+      "region"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "foundations-account-model",
@@ -16,8 +23,15 @@
     "subtitle": "How to organise an AWS estate when the containers you relied on do not exist",
     "difficulty": "beginner",
     "readingMinutes": 9,
-    "tags": ["account", "organizations", "resource group", "tags", "landing zone"],
-    "order": 2
+    "tags": [
+      "account",
+      "organizations",
+      "resource group",
+      "tags",
+      "landing zone"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "foundations-regions-and-zones",
@@ -26,8 +40,14 @@
     "subtitle": "AZ-scoped subnets, regional endpoints, and the cost of crossing a boundary",
     "difficulty": "beginner",
     "readingMinutes": 7,
-    "tags": ["region", "availability zone", "resilience", "latency"],
-    "order": 3
+    "tags": [
+      "region",
+      "availability zone",
+      "resilience",
+      "latency"
+    ],
+    "order": 3,
+    "direction": "azure-to-aws"
   },
   {
     "id": "foundations-arns-and-ids",
@@ -36,8 +56,14 @@
     "subtitle": "The identifier that every IAM policy is built on",
     "difficulty": "beginner",
     "readingMinutes": 6,
-    "tags": ["arn", "policy", "wildcards", "identifiers"],
-    "order": 4
+    "tags": [
+      "arn",
+      "policy",
+      "wildcards",
+      "identifiers"
+    ],
+    "order": 4,
+    "direction": "azure-to-aws"
   },
   {
     "id": "identity-model-shift",
@@ -46,8 +72,15 @@
     "subtitle": "Entra ID splits into IAM, IAM Identity Center and Cognito — and each has a different job",
     "difficulty": "intermediate",
     "readingMinutes": 11,
-    "tags": ["entra", "iam", "identity center", "cognito", "sso"],
-    "order": 1
+    "tags": [
+      "entra",
+      "iam",
+      "identity center",
+      "cognito",
+      "sso"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "identity-workload-credentials",
@@ -56,8 +89,15 @@
     "subtitle": "How a running workload gets credentials without a secret anywhere",
     "difficulty": "intermediate",
     "readingMinutes": 10,
-    "tags": ["managed identity", "iam role", "instance profile", "task role", "sts"],
-    "order": 2
+    "tags": [
+      "managed identity",
+      "iam role",
+      "instance profile",
+      "task role",
+      "sts"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "identity-policies-in-practice",
@@ -66,8 +106,14 @@
     "subtitle": "Evaluation order, the deny-wins rule, and the mistakes that produce AccessDenied",
     "difficulty": "advanced",
     "readingMinutes": 13,
-    "tags": ["iam policy", "permissions", "least privilege", "troubleshooting"],
-    "order": 3
+    "tags": [
+      "iam policy",
+      "permissions",
+      "least privilege",
+      "troubleshooting"
+    ],
+    "order": 3,
+    "direction": "azure-to-aws"
   },
   {
     "id": "compute-vms-and-instances",
@@ -76,8 +122,15 @@
     "subtitle": "Instance families, images, access, and the burstable trap",
     "difficulty": "beginner",
     "readingMinutes": 8,
-    "tags": ["vm", "ec2", "ami", "instance type", "session manager"],
-    "order": 1
+    "tags": [
+      "vm",
+      "ec2",
+      "ami",
+      "instance type",
+      "session manager"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "compute-app-service-landing",
@@ -86,8 +139,16 @@
     "subtitle": "Choosing between App Runner, Elastic Beanstalk, ECS Fargate and Amplify",
     "difficulty": "intermediate",
     "readingMinutes": 12,
-    "tags": ["app service", "app runner", "beanstalk", "fargate", "paas", "decision"],
-    "order": 2
+    "tags": [
+      "app service",
+      "app runner",
+      "beanstalk",
+      "fargate",
+      "paas",
+      "decision"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "compute-functions-to-lambda",
@@ -96,8 +157,16 @@
     "subtitle": "Life without bindings, and what replaces each trigger",
     "difficulty": "intermediate",
     "readingMinutes": 12,
-    "tags": ["functions", "lambda", "serverless", "triggers", "bindings", "cold start"],
-    "order": 3
+    "tags": [
+      "functions",
+      "lambda",
+      "serverless",
+      "triggers",
+      "bindings",
+      "cold start"
+    ],
+    "order": 3,
+    "direction": "azure-to-aws"
   },
   {
     "id": "compute-kubernetes",
@@ -106,8 +175,16 @@
     "subtitle": "Same Kubernetes, different identity, networking and node management",
     "difficulty": "advanced",
     "readingMinutes": 11,
-    "tags": ["aks", "eks", "kubernetes", "irsa", "cni", "karpenter"],
-    "order": 4
+    "tags": [
+      "aks",
+      "eks",
+      "kubernetes",
+      "irsa",
+      "cni",
+      "karpenter"
+    ],
+    "order": 4,
+    "direction": "azure-to-aws"
   },
   {
     "id": "storage-blob-to-s3",
@@ -116,8 +193,16 @@
     "subtitle": "The migration you will do first, and the flat namespace that changes your code",
     "difficulty": "beginner",
     "readingMinutes": 12,
-    "tags": ["blob", "s3", "presigned", "sdk", "lifecycle", "cors"],
-    "order": 1
+    "tags": [
+      "blob",
+      "s3",
+      "presigned",
+      "sdk",
+      "lifecycle",
+      "cors"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "storage-moving-the-data",
@@ -126,8 +211,15 @@
     "subtitle": "Bulk transfer options and how to verify nothing was lost",
     "difficulty": "intermediate",
     "readingMinutes": 8,
-    "tags": ["datasync", "azcopy", "transfer", "verification", "egress"],
-    "order": 2
+    "tags": [
+      "datasync",
+      "azcopy",
+      "transfer",
+      "verification",
+      "egress"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "data-relational-migration",
@@ -136,8 +228,16 @@
     "subtitle": "Engine choice, DMS with change data capture, and a cutover that can be reversed",
     "difficulty": "intermediate",
     "readingMinutes": 12,
-    "tags": ["sql", "rds", "aurora", "dms", "cutover", "cdc"],
-    "order": 1
+    "tags": [
+      "sql",
+      "rds",
+      "aurora",
+      "dms",
+      "cutover",
+      "cdc"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "data-cosmos-to-dynamodb",
@@ -146,8 +246,15 @@
     "subtitle": "Why the standard mapping misleads, and how to model access patterns instead of documents",
     "difficulty": "advanced",
     "readingMinutes": 15,
-    "tags": ["cosmos", "dynamodb", "single table design", "gsi", "access patterns"],
-    "order": 2
+    "tags": [
+      "cosmos",
+      "dynamodb",
+      "single table design",
+      "gsi",
+      "access patterns"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "messaging-queues-and-topics",
@@ -156,8 +263,16 @@
     "subtitle": "Rebuilding topics and subscriptions out of two services",
     "difficulty": "intermediate",
     "readingMinutes": 11,
-    "tags": ["service bus", "sqs", "sns", "fan-out", "dlq", "fifo"],
-    "order": 1
+    "tags": [
+      "service bus",
+      "sqs",
+      "sns",
+      "fan-out",
+      "dlq",
+      "fifo"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "messaging-events",
@@ -166,8 +281,15 @@
     "subtitle": "Content-based routing, transformation, and scheduled events",
     "difficulty": "intermediate",
     "readingMinutes": 9,
-    "tags": ["event grid", "eventbridge", "rules", "scheduler", "pipes"],
-    "order": 2
+    "tags": [
+      "event grid",
+      "eventbridge",
+      "rules",
+      "scheduler",
+      "pipes"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "messaging-streams",
@@ -176,8 +298,16 @@
     "subtitle": "Shards, checkpoints, and choosing Kinesis over MSK",
     "difficulty": "advanced",
     "readingMinutes": 10,
-    "tags": ["event hubs", "kinesis", "kafka", "msk", "shards", "firehose"],
-    "order": 3
+    "tags": [
+      "event hubs",
+      "kinesis",
+      "kafka",
+      "msk",
+      "shards",
+      "firehose"
+    ],
+    "order": 3,
+    "direction": "azure-to-aws"
   },
   {
     "id": "networking-vnet-to-vpc",
@@ -186,8 +316,17 @@
     "subtitle": "Subnets pinned to zones, route tables you must write, and the NAT gateway bill",
     "difficulty": "intermediate",
     "readingMinutes": 13,
-    "tags": ["vnet", "vpc", "subnet", "route table", "nat", "igw", "endpoints"],
-    "order": 1
+    "tags": [
+      "vnet",
+      "vpc",
+      "subnet",
+      "route table",
+      "nat",
+      "igw",
+      "endpoints"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "networking-security-groups",
@@ -196,8 +335,15 @@
     "subtitle": "Stateful security groups, stateless NACLs, and why your connection hangs",
     "difficulty": "intermediate",
     "readingMinutes": 9,
-    "tags": ["nsg", "security group", "nacl", "troubleshooting", "ephemeral ports"],
-    "order": 2
+    "tags": [
+      "nsg",
+      "security group",
+      "nacl",
+      "troubleshooting",
+      "ephemeral ports"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "security-secrets-and-config",
@@ -206,8 +352,16 @@
     "subtitle": "Secrets Manager, Parameter Store or KMS — and how to decide",
     "difficulty": "intermediate",
     "readingMinutes": 11,
-    "tags": ["key vault", "secrets manager", "parameter store", "kms", "config", "cost"],
-    "order": 1
+    "tags": [
+      "key vault",
+      "secrets manager",
+      "parameter store",
+      "kms",
+      "config",
+      "cost"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "observability-metrics-logs-traces",
@@ -216,8 +370,16 @@
     "subtitle": "Assembling metrics, logs and traces when there is no single APM product",
     "difficulty": "intermediate",
     "readingMinutes": 13,
-    "tags": ["application insights", "cloudwatch", "x-ray", "opentelemetry", "emf", "cost"],
-    "order": 1
+    "tags": [
+      "application insights",
+      "cloudwatch",
+      "x-ray",
+      "opentelemetry",
+      "emf",
+      "cost"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "devops-iac",
@@ -226,8 +388,16 @@
     "subtitle": "Picking the IaC tool you will still like in a year",
     "difficulty": "intermediate",
     "readingMinutes": 12,
-    "tags": ["bicep", "cloudformation", "cdk", "terraform", "iac", "stacks"],
-    "order": 1
+    "tags": [
+      "bicep",
+      "cloudformation",
+      "cdk",
+      "terraform",
+      "iac",
+      "stacks"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "devops-cicd-auth",
@@ -236,8 +406,16 @@
     "subtitle": "OIDC federation from GitHub Actions or Azure Pipelines into an IAM role",
     "difficulty": "intermediate",
     "readingMinutes": 9,
-    "tags": ["oidc", "github actions", "azure pipelines", "federation", "ci cd", "trust policy"],
-    "order": 2
+    "tags": [
+      "oidc",
+      "github actions",
+      "azure pipelines",
+      "federation",
+      "ci cd",
+      "trust policy"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "appdev-credentials-in-code",
@@ -246,8 +424,15 @@
     "subtitle": "One code path from your laptop to production",
     "difficulty": "beginner",
     "readingMinutes": 9,
-    "tags": ["credentials", "provider chain", "sso", "profile", "region"],
-    "order": 1
+    "tags": [
+      "credentials",
+      "provider chain",
+      "sso",
+      "profile",
+      "region"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "appdev-sdk-idioms",
@@ -256,8 +441,16 @@
     "subtitle": "Commands, paginators, errors and retries in the SDK for JavaScript v3",
     "difficulty": "intermediate",
     "readingMinutes": 12,
-    "tags": ["sdk", "aws sdk v3", "pagination", "errors", "retries", "typescript"],
-    "order": 2
+    "tags": [
+      "sdk",
+      "aws sdk v3",
+      "pagination",
+      "errors",
+      "retries",
+      "typescript"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
   },
   {
     "id": "appdev-local-development",
@@ -266,8 +459,15 @@
     "subtitle": "Sandbox accounts, SAM, DynamoDB Local, and when emulators lie",
     "difficulty": "intermediate",
     "readingMinutes": 9,
-    "tags": ["local development", "sam", "localstack", "dynamodb local", "testing"],
-    "order": 3
+    "tags": [
+      "local development",
+      "sam",
+      "localstack",
+      "dynamodb local",
+      "testing"
+    ],
+    "order": 3,
+    "direction": "azure-to-aws"
   },
   {
     "id": "operations-migration-strategy",
@@ -276,8 +476,16 @@
     "subtitle": "The 7 Rs, wave planning, and moving the risky things while you can still roll back",
     "difficulty": "advanced",
     "readingMinutes": 14,
-    "tags": ["strategy", "waves", "rehost", "replatform", "cutover", "rollback"],
-    "order": 1
+    "tags": [
+      "strategy",
+      "waves",
+      "rehost",
+      "replatform",
+      "cutover",
+      "rollback"
+    ],
+    "order": 1,
+    "direction": "azure-to-aws"
   },
   {
     "id": "operations-cost-model",
@@ -286,7 +494,242 @@
     "subtitle": "The line items Azure developers do not expect",
     "difficulty": "intermediate",
     "readingMinutes": 9,
-    "tags": ["cost", "nat gateway", "data transfer", "cloudwatch", "tags", "finops"],
+    "tags": [
+      "cost",
+      "nat gateway",
+      "data transfer",
+      "cloudwatch",
+      "tags",
+      "finops"
+    ],
+    "order": 2,
+    "direction": "azure-to-aws"
+  },
+  {
+    "id": "r-appdev-credentials-in-code",
+    "domainId": "appdev",
+    "direction": "aws-to-azure",
+    "title": "The provider chain becomes DefaultAzureCredential",
+    "subtitle": "Same idea, explicit instead of implicit — and the SDK shape you will prefer",
+    "difficulty": "beginner",
+    "readingMinutes": 9,
+    "tags": [
+      "credentials",
+      "defaultazurecredential",
+      "sdk",
+      "az login",
+      "managed identity"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-compute-landing",
+    "domainId": "compute",
+    "direction": "aws-to-azure",
+    "title": "Where do ECS, Lambda and Beanstalk land?",
+    "subtitle": "Choosing between App Service, Container Apps, Functions and AKS",
+    "difficulty": "intermediate",
+    "readingMinutes": 11,
+    "tags": [
+      "ecs",
+      "fargate",
+      "app service",
+      "container apps",
+      "functions",
+      "decision"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-data-dynamodb-to-cosmos",
+    "domainId": "data",
+    "direction": "aws-to-azure",
+    "title": "DynamoDB to Cosmos DB is the easy direction",
+    "subtitle": "Your access patterns port unchanged — the work is deciding what to un-denormalise",
+    "difficulty": "intermediate",
+    "readingMinutes": 12,
+    "tags": [
+      "dynamodb",
+      "cosmos",
+      "single table design",
+      "ru",
+      "indexing"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-devops-iac",
+    "domainId": "devops",
+    "direction": "aws-to-azure",
+    "title": "CloudFormation or CDK to Bicep",
+    "subtitle": "Better ergonomics, additive deployments, and no StackSets",
+    "difficulty": "intermediate",
+    "readingMinutes": 11,
+    "tags": [
+      "cloudformation",
+      "cdk",
+      "bicep",
+      "terraform",
+      "iac",
+      "deployment mode"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-foundations-first-week",
+    "domainId": "foundations",
+    "direction": "aws-to-azure",
+    "title": "Your first week on Azure",
+    "subtitle": "What an AWS engineer needs to unlearn before building anything",
+    "difficulty": "beginner",
+    "readingMinutes": 7,
+    "tags": [
+      "getting started",
+      "subscription",
+      "cli",
+      "entra",
+      "resource group"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-foundations-resource-model",
+    "domainId": "foundations",
+    "direction": "aws-to-azure",
+    "title": "You get resource groups back",
+    "subtitle": "How an account-per-workload estate collapses into subscriptions and groups",
+    "difficulty": "beginner",
+    "readingMinutes": 9,
+    "tags": [
+      "resource group",
+      "subscription",
+      "management group",
+      "tags",
+      "isolation"
+    ],
     "order": 2
+  },
+  {
+    "id": "r-identity-model-shift",
+    "domainId": "identity",
+    "direction": "aws-to-azure",
+    "title": "Three services become one directory",
+    "subtitle": "IAM, Identity Center and Cognito all land in Entra ID — and what you give up",
+    "difficulty": "intermediate",
+    "readingMinutes": 11,
+    "tags": [
+      "iam",
+      "entra",
+      "rbac",
+      "managed identity",
+      "data plane"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-messaging-service-bus",
+    "domainId": "messaging",
+    "direction": "aws-to-azure",
+    "title": "SNS and SQS become one Service Bus topic",
+    "subtitle": "Fan-out stops being an assembly job, and the workarounds you built go away",
+    "difficulty": "intermediate",
+    "readingMinutes": 11,
+    "tags": [
+      "sqs",
+      "sns",
+      "service bus",
+      "fan-out",
+      "sessions",
+      "event grid"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-networking-vpc-to-vnet",
+    "domainId": "networking",
+    "direction": "aws-to-azure",
+    "title": "VPC to VNet",
+    "subtitle": "Regional subnets, no route tables to write, and one NSG instead of two objects",
+    "difficulty": "intermediate",
+    "readingMinutes": 11,
+    "tags": [
+      "vpc",
+      "vnet",
+      "subnet",
+      "nsg",
+      "nat",
+      "private endpoint"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-observability-app-insights",
+    "domainId": "observability",
+    "direction": "aws-to-azure",
+    "title": "You get an APM product back",
+    "subtitle": "Application Insights replaces the CloudWatch, X-Ray and ADOT assembly — and bills by ingestion",
+    "difficulty": "intermediate",
+    "readingMinutes": 10,
+    "tags": [
+      "cloudwatch",
+      "x-ray",
+      "application insights",
+      "kql",
+      "sampling",
+      "cost"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-operations-cost-model",
+    "domainId": "operations",
+    "direction": "aws-to-azure",
+    "title": "Where the Azure bill differs",
+    "subtitle": "The traps move — ingestion replaces retention, and NAT is still NAT",
+    "difficulty": "intermediate",
+    "readingMinutes": 9,
+    "tags": [
+      "cost",
+      "ingestion",
+      "log analytics",
+      "reservations",
+      "hybrid benefit",
+      "finops"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-security-secrets",
+    "domainId": "security",
+    "direction": "aws-to-azure",
+    "title": "Three services become one Key Vault",
+    "subtitle": "Secrets, keys and certificates in one place — and what you lose in rotation",
+    "difficulty": "intermediate",
+    "readingMinutes": 10,
+    "tags": [
+      "secrets manager",
+      "parameter store",
+      "kms",
+      "key vault",
+      "rotation"
+    ],
+    "order": 1
+  },
+  {
+    "id": "r-storage-s3-to-blob",
+    "domainId": "storage",
+    "direction": "aws-to-azure",
+    "title": "S3 to Blob Storage",
+    "subtitle": "You get a hierarchy back, and an account that is a throughput boundary",
+    "difficulty": "beginner",
+    "readingMinutes": 10,
+    "tags": [
+      "s3",
+      "blob",
+      "sas",
+      "hierarchical namespace",
+      "storage account"
+    ],
+    "order": 1
   }
 ]

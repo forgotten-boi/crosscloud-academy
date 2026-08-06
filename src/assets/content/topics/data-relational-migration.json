@@ -1,11 +1,19 @@
 {
   "id": "data-relational-migration",
   "domainId": "data",
+  "direction": "azure-to-aws",
   "title": "Moving a relational database",
   "subtitle": "Engine choice, DMS with change data capture, and a cutover that can be reversed",
   "difficulty": "intermediate",
   "readingMinutes": 12,
-  "tags": ["sql", "rds", "aurora", "dms", "cutover", "cdc"],
+  "tags": [
+    "sql",
+    "rds",
+    "aurora",
+    "dms",
+    "cutover",
+    "cdc"
+  ],
   "order": 1,
   "sections": [
     {
@@ -18,13 +26,37 @@
     {
       "kind": "table",
       "heading": "Target selection",
-      "columns": ["Source", "Default target", "When to choose otherwise"],
+      "columns": [
+        "Source",
+        "Default target",
+        "When to choose otherwise"
+      ],
       "rows": [
-        ["Azure Database for PostgreSQL", "Aurora PostgreSQL", "RDS for PostgreSQL if you need an extension Aurora lacks, or want the plainest possible engine"],
-        ["Azure Database for MySQL", "Aurora MySQL", "RDS for MySQL for the same reasons"],
-        ["Azure SQL Database", "RDS for SQL Server", "Consider Babelfish for Aurora PostgreSQL if you want to leave SQL Server licensing behind"],
-        ["SQL Managed Instance", "RDS for SQL Server", "RDS Custom if you need OS access, custom CLR or specific patch control"],
-        ["SQL Server on a VM", "SQL Server on EC2", "The straight rehost; move to RDS later as a separate step"]
+        [
+          "Azure Database for PostgreSQL",
+          "Aurora PostgreSQL",
+          "RDS for PostgreSQL if you need an extension Aurora lacks, or want the plainest possible engine"
+        ],
+        [
+          "Azure Database for MySQL",
+          "Aurora MySQL",
+          "RDS for MySQL for the same reasons"
+        ],
+        [
+          "Azure SQL Database",
+          "RDS for SQL Server",
+          "Consider Babelfish for Aurora PostgreSQL if you want to leave SQL Server licensing behind"
+        ],
+        [
+          "SQL Managed Instance",
+          "RDS for SQL Server",
+          "RDS Custom if you need OS access, custom CLR or specific patch control"
+        ],
+        [
+          "SQL Server on a VM",
+          "SQL Server on EC2",
+          "The straight rehost; move to RDS later as a separate step"
+        ]
       ]
     },
     {
@@ -133,17 +165,48 @@
       "kind": "checklist",
       "heading": "Migration checklist",
       "items": [
-        { "id": "audit", "text": "Azure-specific SQL features and extensions audited and addressed" },
-        { "id": "schema", "text": "Schema objects created on the target by your own tooling, not left to DMS" },
-        { "id": "indexes", "text": "Indexes and constraints verified present on the target before cutover" },
-        { "id": "validate", "text": "DMS data validation or an independent row/checksum comparison run" },
-        { "id": "rehearse", "text": "Cutover rehearsed end to end in a lower environment" },
-        { "id": "connstr", "text": "Every place the connection string lives is known and scripted" },
-        { "id": "proxy", "text": "RDS Proxy in place if serverless compute connects to the database" },
-        { "id": "secrets", "text": "Credentials in Secrets Manager with rotation, or IAM auth in use" },
-        { "id": "rollback", "text": "Rollback plan written: what you do if smoke tests fail 20 minutes in" }
+        {
+          "id": "audit",
+          "text": "Azure-specific SQL features and extensions audited and addressed"
+        },
+        {
+          "id": "schema",
+          "text": "Schema objects created on the target by your own tooling, not left to DMS"
+        },
+        {
+          "id": "indexes",
+          "text": "Indexes and constraints verified present on the target before cutover"
+        },
+        {
+          "id": "validate",
+          "text": "DMS data validation or an independent row/checksum comparison run"
+        },
+        {
+          "id": "rehearse",
+          "text": "Cutover rehearsed end to end in a lower environment"
+        },
+        {
+          "id": "connstr",
+          "text": "Every place the connection string lives is known and scripted"
+        },
+        {
+          "id": "proxy",
+          "text": "RDS Proxy in place if serverless compute connects to the database"
+        },
+        {
+          "id": "secrets",
+          "text": "Credentials in Secrets Manager with rotation, or IAM auth in use"
+        },
+        {
+          "id": "rollback",
+          "text": "Rollback plan written: what you do if smoke tests fail 20 minutes in"
+        }
       ]
     }
   ],
-  "related": ["data-cosmos-to-dynamodb", "security-secrets-and-config", "operations-migration-strategy"]
+  "related": [
+    "data-cosmos-to-dynamodb",
+    "security-secrets-and-config",
+    "operations-migration-strategy"
+  ]
 }

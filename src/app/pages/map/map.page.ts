@@ -10,8 +10,11 @@ import {
 
 import { ContentRepository } from '../../core/data/content.repository';
 import { Equivalence } from '../../core/models/content.models';
+import { DirectionService } from '../../core/services/direction.service';
+import { DirectionToggleComponent } from '../../shared/direction-toggle.component';
 import { EQUIVALENCE_LABEL, EQUIVALENCE_ORDER } from '../../shared/equivalence';
 import { MappingCardComponent } from '../../shared/mapping-card.component';
+import { sourceName } from '../../shared/orient';
 
 /**
  * The full service catalogue with filtering. Filtering happens client-side
@@ -20,7 +23,15 @@ import { MappingCardComponent } from '../../shared/mapping-card.component';
  */
 @Component({
   selector: 'app-map',
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonSearchbar, MappingCardComponent],
+  imports: [
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonSearchbar,
+    MappingCardComponent,
+    DirectionToggleComponent,
+  ],
   template: `
     <ion-header [translucent]="true">
       <ion-toolbar>
@@ -36,6 +47,8 @@ import { MappingCardComponent } from '../../shared/mapping-card.component';
     </ion-header>
 
     <ion-content [fullscreen]="true" class="ion-padding">
+      <app-direction-toggle />
+
       <div class="filters a2a-scroll-x">
         <button
           type="button"
@@ -144,6 +157,7 @@ import { MappingCardComponent } from '../../shared/mapping-card.component';
 })
 export class MapPage {
   private readonly content = inject(ContentRepository);
+  private readonly direction = inject(DirectionService);
 
   protected readonly levels = EQUIVALENCE_ORDER;
 
@@ -158,8 +172,9 @@ export class MapPage {
     const needle = this.query().trim().toLowerCase();
     const domain = this.domainFilter();
     const equivalence = this.equivalenceFilter();
+    const direction = this.direction.direction();
 
-    return this.mappings().filter((mapping) => {
+    const matches = this.mappings().filter((mapping) => {
       if (domain && mapping.domainId !== domain) return false;
       if (equivalence && mapping.equivalence !== equivalence) return false;
       if (!needle) return true;
@@ -168,9 +183,18 @@ export class MapPage {
         mapping.azure.name.toLowerCase().includes(needle) ||
         mapping.aws.name.toLowerCase().includes(needle) ||
         mapping.summary.toLowerCase().includes(needle) ||
+        // Also the reverse framing, or a word that only appears there would be
+        // findable through global search and not through this filter.
+        (mapping.reverse?.summary ?? '').toLowerCase().includes(needle) ||
         mapping.tags.some((tag) => tag.includes(needle))
       );
     });
+
+    // Alphabetical by the name the reader already knows — the service they are
+    // migrating away from — so scanning the list works the same both ways.
+    return matches.sort((a, b) =>
+      sourceName(a, direction).localeCompare(sourceName(b, direction)),
+    );
   });
 
   protected labelFor(level: Equivalence): string {
