@@ -1,0 +1,130 @@
+{
+  "id": "r-compute-landing",
+  "domainId": "compute",
+  "direction": "aws-to-azure",
+  "title": "Where do ECS, Lambda and Beanstalk land?",
+  "subtitle": "Choosing between App Service, Container Apps, Functions and AKS",
+  "difficulty": "intermediate",
+  "readingMinutes": 11,
+  "tags": ["ecs", "fargate", "app service", "container apps", "functions", "decision"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Going the other way, the hard part was that App Service had no single AWS equivalent. Coming this way the difficulty inverts: your workloads are already spread across App Runner, Beanstalk, ECS, EKS and Lambda, and several of them collapse onto the same Azure service. The question is which ones can afford to.",
+        "The good news is that App Service handles a wide band of what you are running on ECS today, with slots, autoscale and managed certificates included. The trap is assuming it handles all of it."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Where each AWS host lands",
+      "columns": ["You are running", "Usual Azure target", "When to choose otherwise"],
+      "rows": [
+        ["Elastic Beanstalk (zip deploy)", "App Service", "Almost always the right answer, and less to manage"],
+        ["App Runner", "App Service, or Container Apps", "Container Apps if you want scale-to-zero"],
+        ["ECS Fargate service behind an ALB", "App Service (container) or Container Apps", "AKS if you have sidecars, service mesh or complex networking"],
+        ["ECS RunTask (batch job)", "Container Instances, or a Container Apps job", "Azure Batch for HPC-scale work"],
+        ["Lambda", "Azure Functions", "Container Apps if the work is long-running"],
+        ["Step Functions", "Durable Functions or Logic Apps", "Logic Apps when SaaS connectors matter"],
+        ["EKS", "AKS", "Straight across; see the Kubernetes notes"],
+        ["EC2", "Virtual Machines", "Mechanical"]
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "How to choose",
+      "body": [
+        "Work down and stop at the first honest yes.",
+        "**Is it a static site or SPA?** Static Web Apps — and it bundles the preview environments and linked API you were assembling from S3, CloudFront, API Gateway and Lambda.",
+        "**Is it a stateless HTTP service with ordinary networking needs?** App Service. It is the highest-leverage landing spot: deployment slots, autoscale rules, free managed certificates, Key Vault references in settings and a log stream, all without a load balancer or task definition to write.",
+        "**Does it need to scale to zero, or scale on queue depth?** Container Apps. KEDA-based scaling on external signals is built in, which is the thing ECS made you assemble from Application Auto Scaling and CloudWatch alarms.",
+        "**Does it need sidecars, a service mesh, DaemonSets or fine-grained network policy?** AKS. If it was on EKS, it stays on Kubernetes.",
+        "**Is it event-driven and short-lived?** Functions, and enjoy the bindings."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "You get deployment slots",
+      "body": [
+        "Blue/green on ECS meant CodeDeploy, a second target group, a test listener and an alarm-triggered rollback. App Service gives you a staging slot, a warm-up on swap, and a swap-back — as a first-class feature of the host.",
+        "Slots also carry their own settings, so you can point staging at a different database without a separate task definition revision. Settings can be marked as slot-specific ('sticky') so they do *not* move on swap, which is how connection strings stay put.",
+        "This is one of the clearer ergonomic wins of the direction. Use it rather than reimplementing a CodeDeploy-shaped pipeline."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "What you assembled, and what now comes included",
+      "azureTitle": "App Service gives you",
+      "awsTitle": "On ECS you built",
+      "azure": [
+        "Free managed TLS certificate on a custom domain",
+        "Deployment slots with warm-up and swap-back",
+        "Autoscale rules on metrics or schedule",
+        "App settings editable in the portal, with Key Vault references",
+        "Log stream and Application Insights with a connection string",
+        "VNet integration as a toggle"
+      ],
+      "aws": [
+        "ACM certificate, requested in the right region, attached to an ALB",
+        "CodeDeploy blue/green with a test listener and rollback alarm",
+        "Application Auto Scaling target tracking policies",
+        "Task definition revisions, with a `secrets` block per value",
+        "awslogs driver, a log group with retention, ADOT for traces",
+        "Subnets, security groups and a load balancer you configured"
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The same service, both platforms",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "ECS task definition (what you have)",
+          "code": "{\n  \"family\": \"payments-api\",\n  \"networkMode\": \"awsvpc\",\n  \"requiresCompatibilities\": [\"FARGATE\"],\n  \"cpu\": \"512\",\n  \"memory\": \"1024\",\n  \"executionRoleArn\": \"arn:aws:iam::123456789012:role/payments-exec\",\n  \"taskRoleArn\": \"arn:aws:iam::123456789012:role/payments-task\",\n  \"containerDefinitions\": [{\n    \"name\": \"api\",\n    \"image\": \"123456789012.dkr.ecr.eu-west-1.amazonaws.com/payments:1.4.2\",\n    \"portMappings\": [{ \"containerPort\": 8080 }],\n    \"secrets\": [{\n      \"name\": \"DB_PASSWORD\",\n      \"valueFrom\": \"arn:aws:secretsmanager:...:secret:prod/db-AbC123:password::\"\n    }],\n    \"logConfiguration\": { \"logDriver\": \"awslogs\", \"options\": { \"...\": \"...\" } }\n  }]\n}"
+        },
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "App Service (the equivalent)",
+          "code": "az webapp create \\\n  --resource-group rg-payments-prod \\\n  --plan asp-payments \\\n  --name app-payments \\\n  --deployment-container-image-name acrpayments.azurecr.io/payments:1.4.2\n\n# One identity, no execution-vs-task role distinction\naz webapp identity assign -g rg-payments-prod -n app-payments\n\n# Key Vault reference — resolved at runtime, never stored here\naz webapp config appsettings set \\\n  -g rg-payments-prod -n app-payments --settings \\\n  DB_PASSWORD='@Microsoft.KeyVault(SecretUri=https://kv-payments.vault.azure.net/secrets/db-password/)'\n\n# A staging slot, which is the CodeDeploy blue/green replacement\naz webapp deployment slot create \\\n  -g rg-payments-prod -n app-payments --slot staging\naz webapp deployment slot swap \\\n  -g rg-payments-prod -n app-payments --slot staging"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Three things App Service will not do",
+      "body": [
+        "**Sidecars.** If your ECS task ran an Envoy proxy, an ADOT collector or a log shipper alongside the app, App Service's sidecar support is newer and narrower than a task definition's. Container Apps or AKS is the safer target.",
+        "**Non-HTTP protocols.** App Service is an HTTP host. A TCP or UDP listener that sat behind an NLB needs Container Apps, AKS or a VM.",
+        "**Long-running background work.** WebJobs exist but are not a queue worker platform. Anything that was a long-running ECS service consuming SQS is better on Container Apps with a KEDA scaler."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Lambda to Functions: you gain bindings",
+      "body": [
+        "The single largest code change is one that removes code. Lambda has event sources for input and nothing for output — every write is an explicit SDK call. Azure Functions has bindings in both directions, so 'read from this queue, write to that one' becomes configuration.",
+        "The other change is hosting plans. Lambda has one model; Functions has Consumption, Flex Consumption, Premium and Dedicated, and the choice affects cold starts, VNet access and cost. Flex Consumption is the closest to Lambda's behaviour with better networking. Premium is the answer when you need always-warm instances — the provisioned-concurrency equivalent.",
+        "Concurrency is also less of a shared-fate concern: there is no account-wide concurrency pool for one function to exhaust, which removes the reserved-concurrency defensive work."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Before committing a workload",
+      "items": [
+        { "id": "r-sidecar", "text": "Checked for sidecars in the current task definition" },
+        { "id": "r-protocol", "text": "Confirmed the workload is HTTP-only, or noted what else it needs" },
+        { "id": "r-scale", "text": "Decided whether scale-to-zero or queue-depth scaling is required" },
+        { "id": "r-slots", "text": "Deployment slots adopted instead of porting the CodeDeploy pipeline" },
+        { "id": "r-config", "text": "Secrets moved to Key Vault references rather than SDK reads at startup" },
+        { "id": "r-plan", "text": "For Functions: hosting plan chosen deliberately, with cold start and VNet needs in mind" },
+        { "id": "r-bindings", "text": "Identified which explicit SDK writes can become output bindings" }
+      ]
+    }
+  ],
+  "related": ["r-messaging-service-bus", "r-networking-vpc-to-vnet", "r-observability-app-insights"]
+}

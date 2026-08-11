@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="utf-8" />
-  <title>Ionic App</title>
+  <title>CrossCloud Academy</title>
 
   <base href="/" />
 
@@ -17,6 +17,23 @@
   <!-- add to homescreen for ios -->
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+
+  <script>
+    // Applies the stored theme before Angular boots, so the first paint is
+    // never wrong. ThemeService (core/services/theme.service.ts) owns this
+    // logic afterwards and keeps the same class/attribute in sync — this is
+    // only about the frame before its JS bundle has evaluated.
+    (function () {
+      try {
+        var stored = localStorage.getItem('a2a:theme');
+        var mode = stored ? JSON.parse(stored) : 'system';
+        var dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        var root = document.documentElement;
+        root.classList.toggle('ion-palette-dark', dark);
+        root.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
 <body>

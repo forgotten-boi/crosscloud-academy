@@ -174,7 +174,12 @@ export class GlossaryPage {
   /** Bound from `?q=`; see the CLI page for why the template uses `[attr.value]`. */
   readonly q = input('');
 
-  protected readonly query = linkedSignal(() => this.q());
+  // See the CLI page: withComponentInputBinding() sets this to `undefined`
+  // when there is no `q` param at all — the normal case for this page, which
+  // is reached from Toolkit/Home with no query param. Without the fallback,
+  // `query()` is `undefined`, `.trim()` throws in `filtered`, and the crash
+  // during route activation makes the router fall back to the wildcard route.
+  protected readonly query = linkedSignal(() => this.q() ?? '');
 
   /**
    * Defaults to the vocabulary of the cloud being moved *to* — that is the one

@@ -15,6 +15,7 @@ import { ContentRepository } from '../../core/data/content.repository';
 import { DirectionService } from '../../core/services/direction.service';
 import { ProgressService } from '../../core/services/progress.service';
 import { DirectionToggleComponent } from '../../shared/direction-toggle.component';
+import { ThemeToggleComponent } from '../../shared/theme-toggle.component';
 import { TopicCardComponent } from '../../shared/topic-card.component';
 
 /** Landing page: orientation, search, and a sensible reading order. */
@@ -30,17 +31,19 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
     RouterLink,
     TopicCardComponent,
     DirectionToggleComponent,
+    ThemeToggleComponent,
   ],
   template: `
     <ion-header [translucent]="true">
       <ion-toolbar>
-        <ion-title>{{ direction.title() }}</ion-title>
+        <ion-title>CrossCloud Academy</ion-title>
+        <app-theme-toggle slot="end" />
       </ion-toolbar>
     </ion-header>
 
     <ion-content [fullscreen]="true" class="ion-padding">
       <section class="hero">
-        <p class="eyebrow">A transition guide for developers</p>
+        <span class="mode-chip">{{ direction.title() }}</span>
         <h1>What everything is called, and what actually changes</h1>
         <p class="lede">
           Service mappings with the differences that matter, deep dives on the migrations
@@ -59,19 +62,19 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
 
       @if (manifest(); as m) {
         <div class="stats">
-          <a class="stat" routerLink="/tabs/map">
+          <a class="stat a2a-surface" routerLink="/tabs/map">
             <strong>{{ m.counts.mappings }}</strong>
             <span>service mappings</span>
           </a>
-          <a class="stat" routerLink="/tabs/domains">
+          <a class="stat a2a-surface" routerLink="/tabs/domains">
             <strong>{{ totalTopics() }}</strong>
             <span>deep dives {{ direction.title() }}</span>
           </a>
-          <a class="stat" routerLink="/cli">
+          <a class="stat a2a-surface" routerLink="/cli">
             <strong>{{ m.counts.cliCommands }}</strong>
             <span>CLI translations</span>
           </a>
-          <a class="stat" routerLink="/glossary">
+          <a class="stat a2a-surface" routerLink="/glossary">
             <strong>{{ m.counts.glossaryTerms }}</strong>
             <span>glossary terms</span>
           </a>
@@ -94,7 +97,7 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
 
       <h2 class="a2a-section-heading section">The ones that surprise people</h2>
       <p class="a2a-muted intro">
-        The most commonly underestimated pieces of a {{ direction.title() }} move.
+        The most commonly underestimated pieces of this move.
       </p>
       <div class="list">
         @for (topic of gotchas(); track topic.id) {
@@ -103,15 +106,15 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
       </div>
 
       <div class="quick">
-        <a class="quick-link" routerLink="/cli">
+        <a class="quick-link a2a-surface" routerLink="/cli">
           <ion-icon name="terminal-outline" />
           <span><strong>CLI cheat sheet</strong>az … to aws …</span>
         </a>
-        <a class="quick-link" routerLink="/glossary">
+        <a class="quick-link a2a-surface" routerLink="/glossary">
           <ion-icon name="book-outline" />
           <span><strong>Glossary</strong>What does that acronym mean?</span>
         </a>
-        <a class="quick-link" routerLink="/tabs/toolkit">
+        <a class="quick-link a2a-surface" routerLink="/tabs/toolkit">
           <ion-icon name="checkmark-done-outline" />
           <span><strong>Playbooks</strong>Runnable checklists</span>
         </a>
@@ -125,16 +128,24 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
   `,
   styles: `
     .hero {
-      margin-bottom: 1rem;
+      position: relative;
+      margin: -0.5rem -1rem 1rem;
+      padding: 1.1rem 1rem 0.9rem;
+      background: var(--a2a-hero-gradient);
+      border-radius: 0 0 20px 20px;
     }
 
-    .eyebrow {
-      margin: 0 0 0.3rem;
+    .mode-chip {
+      display: inline-block;
+      margin: 0 0 0.5rem;
       font-size: 0.72rem;
       font-weight: 700;
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: var(--ion-card-background, var(--ion-background-color, #fff));
       color: var(--a2a-aws);
+      box-shadow: var(--a2a-shadow-sm);
     }
 
     h1 {
@@ -175,8 +186,6 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
       flex-direction: column;
       gap: 0.1rem;
       padding: 0.7rem 0.8rem;
-      border-radius: var(--a2a-radius);
-      background: var(--ion-color-step-50, rgba(127, 127, 127, 0.07));
       text-decoration: none;
       color: var(--ion-text-color);
     }
@@ -228,8 +237,6 @@ import { TopicCardComponent } from '../../shared/topic-card.component';
       align-items: center;
       gap: 0.75rem;
       padding: 0.8rem 1rem;
-      border-radius: var(--a2a-radius);
-      border: 1px solid var(--ion-color-step-150, rgba(127, 127, 127, 0.18));
       text-decoration: none;
       color: var(--ion-text-color);
     }

@@ -11,7 +11,7 @@ import { ProgressService } from '../core/services/progress.service';
   template: `
     @let t = topic();
 
-    <a class="card" [routerLink]="['/topic', t.id]">
+    <a class="card a2a-surface" [routerLink]="['/topic', t.id]">
       <div class="head">
         <h3>{{ t.title }}</h3>
         @if (progress.isTopicRead(t.id)) {
@@ -34,11 +34,7 @@ import { ProgressService } from '../core/services/progress.service';
     }
 
     .card {
-      display: block;
       padding: 0.85rem 1rem 0.75rem;
-      border-radius: var(--a2a-radius);
-      background: var(--ion-card-background, var(--ion-color-step-50, #fff));
-      border: 1px solid var(--ion-color-step-150, rgba(127, 127, 127, 0.18));
       text-decoration: none;
       color: var(--ion-text-color);
     }

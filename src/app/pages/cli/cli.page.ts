@@ -230,7 +230,13 @@ export class CliPage {
    */
   readonly q = input('');
 
-  protected readonly query = linkedSignal(() => this.q());
+  // withComponentInputBinding() sets this input to `undefined` — not the
+  // input's default — when the route has no `q` param at all, which is the
+  // normal case for every link into this page except a search result. Without
+  // the fallback here, `query()` is `undefined` and `.trim()` below throws,
+  // which crashes route activation and the router silently falls back to the
+  // wildcard route. This is the fix for that.
+  protected readonly query = linkedSignal(() => this.q() ?? '');
 
   /** Source cloud's command first — the one the reader already knows. */
   protected lines(command: CliCommand) {

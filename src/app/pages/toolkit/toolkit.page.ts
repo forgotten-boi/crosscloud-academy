@@ -11,11 +11,20 @@ import {
 
 import { ContentRepository } from '../../core/data/content.repository';
 import { ProgressService } from '../../core/services/progress.service';
+import { ThemePickerComponent } from '../../shared/theme-toggle.component';
 
 /** Practical references: playbooks to work through, and the two lookup tables. */
 @Component({
   selector: 'app-toolkit',
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, RouterLink],
+  imports: [
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonIcon,
+    RouterLink,
+    ThemePickerComponent,
+  ],
   template: `
     <ion-header [translucent]="true">
       <ion-toolbar>
@@ -24,7 +33,10 @@ import { ProgressService } from '../../core/services/progress.service';
     </ion-header>
 
     <ion-content [fullscreen]="true" class="ion-padding">
-      <h2 class="a2a-section-heading">Playbooks</h2>
+      <h2 class="a2a-section-heading">Appearance</h2>
+      <app-theme-picker />
+
+      <h2 class="a2a-section-heading section">Playbooks</h2>
       <p class="a2a-muted intro">
         Checklists that keep their state. Tick items off as you go — progress is stored
         on this device.
@@ -32,7 +44,7 @@ import { ProgressService } from '../../core/services/progress.service';
 
       <div class="list">
         @for (playbook of playbooks(); track playbook.id) {
-          <a class="card" [routerLink]="['/playbook', playbook.id]">
+          <a class="card a2a-surface" [routerLink]="['/playbook', playbook.id]">
             <div class="card-head">
               <h3>{{ playbook.title }}</h3>
               @if (checkedIn(playbook.id) > 0) {
@@ -54,7 +66,7 @@ import { ProgressService } from '../../core/services/progress.service';
 
       <h2 class="a2a-section-heading section">Reference</h2>
       <div class="list">
-        <a class="quick" routerLink="/cli">
+        <a class="quick a2a-surface" routerLink="/cli">
           <ion-icon name="terminal-outline" />
           <span>
             <strong>CLI cheat sheet</strong>
@@ -62,7 +74,7 @@ import { ProgressService } from '../../core/services/progress.service';
           </span>
           <ion-icon name="chevron-forward-outline" class="chevron" />
         </a>
-        <a class="quick" routerLink="/glossary">
+        <a class="quick a2a-surface" routerLink="/glossary">
           <ion-icon name="book-outline" />
           <span>
             <strong>Glossary</strong>
@@ -70,7 +82,7 @@ import { ProgressService } from '../../core/services/progress.service';
           </span>
           <ion-icon name="chevron-forward-outline" class="chevron" />
         </a>
-        <a class="quick" routerLink="/search">
+        <a class="quick a2a-surface" routerLink="/search">
           <ion-icon name="search-outline" />
           <span>
             <strong>Search everything</strong>
@@ -98,10 +110,7 @@ import { ProgressService } from '../../core/services/progress.service';
     }
 
     .card {
-      display: block;
       padding: 0.85rem 1rem;
-      border-radius: var(--a2a-radius);
-      border: 1px solid var(--ion-color-step-150, rgba(127, 127, 127, 0.18));
       text-decoration: none;
       color: var(--ion-text-color);
     }
@@ -150,8 +159,6 @@ import { ProgressService } from '../../core/services/progress.service';
       align-items: center;
       gap: 0.75rem;
       padding: 0.8rem 1rem;
-      border-radius: var(--a2a-radius);
-      border: 1px solid var(--ion-color-step-150, rgba(127, 127, 127, 0.18));
       text-decoration: none;
       color: var(--ion-text-color);
     }

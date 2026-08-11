@@ -1,0 +1,132 @@
+{
+  "id": "r-foundations-first-week",
+  "domainId": "foundations",
+  "direction": "aws-to-azure",
+  "title": "Your first week on Azure",
+  "subtitle": "What an AWS engineer needs to unlearn before building anything",
+  "difficulty": "beginner",
+  "readingMinutes": 7,
+  "tags": ["getting started", "subscription", "cli", "entra", "resource group"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Coming the other way, most of the surprises are pleasant. Resource groups give you back the container you were faking with tags. Subnets stop being pinned to zones. Outbound internet works without you writing a route. Application Insights does in one SDK reference what took an OpenTelemetry collector and two services.",
+        "The things that catch AWS engineers out are subtler, and they mostly come from Azure's permission model being split in a way IAM's is not."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The one that costs everyone an afternoon",
+      "body": [
+        "Azure separates **control-plane** permissions from **data-plane** permissions, and IAM has nothing like it.",
+        "Being `Contributor` on a storage account lets you configure it, rotate its keys and delete it. It does **not** let you read a blob inside it. For that you need a separate data role — `Storage Blob Data Reader` or `Storage Blob Data Contributor`.",
+        "The same split applies to Key Vault, Service Bus, Event Hubs and Cosmos DB. If you have full management rights and are still getting 403 on the actual data, this is why. It is not a propagation delay and it is not a bug."
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "Set up in this order",
+      "steps": [
+        {
+          "title": "Understand the tenant boundary",
+          "detail": "An Entra ID tenant sits above subscriptions and is the identity boundary. Unlike an AWS account, a subscription is not an isolation boundary of its own — it inherits identity from the tenant. Plan tenant structure before subscription structure."
+        },
+        {
+          "title": "Install the Azure CLI and sign in",
+          "detail": "`az login` opens a browser and caches a token that every SDK on the machine picks up, the same role `aws sso login` played. `az account set --subscription` is the profile switch."
+        },
+        {
+          "title": "Decide your subscription split",
+          "detail": "Roughly one subscription per environment is the common shape, replacing your account-per-environment. Resource groups then carve up each subscription per workload, doing the job your tags were doing."
+        },
+        {
+          "title": "Pick resource group boundaries deliberately",
+          "detail": "A resource group is a lifecycle unit: deleting it deletes everything inside. Group by 'things that are deployed and destroyed together', which is usually the same boundary you drew around a CloudFormation stack."
+        },
+        {
+          "title": "Turn on Defender for Cloud and a budget",
+          "detail": "Defender for Cloud replaces GuardDuty, Inspector and Security Hub in one product. Budgets work at subscription or resource group scope with no tag activation step."
+        },
+        {
+          "title": "Note that resource IDs have no wildcards",
+          "detail": "Least privilege is expressed by choosing a scope, not by pattern-matching an identifier. If your IAM policies leaned on ARN wildcards, that logic moves into how you lay out resource groups."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The login flow you will use every day",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "AWS (what you do now)",
+          "code": "aws sso login --profile dev\nexport AWS_PROFILE=dev\naws sts get-caller-identity"
+        },
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "Azure (the equivalent)",
+          "code": "az login\n\n# The profile switch\naz account list --output table\naz account set --subscription \"Dev Subscription\"\n\n# Who am I, and where\naz account show --output table\n\n# Region is a per-resource property, not a client-wide setting,\n# but you can set a default to save typing.\naz configure --defaults location=westeurope group=rg-payments-dev"
+        }
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Mental model swaps",
+      "azureTitle": "On Azure you think",
+      "awsTitle": "On AWS you thought",
+      "azure": [
+        "Which resource group, and does it share a lifecycle?",
+        "Assign a built-in role at a scope.",
+        "Do I also need the data-plane role?",
+        "The subnet spans the region; zones are a service setting.",
+        "Key Vault holds secrets, keys and certificates together."
+      ],
+      "aws": [
+        "Which tags, and which stack owns it?",
+        "Write a policy naming actions and ARNs.",
+        "One policy covers management and data alike.",
+        "Which AZ is this subnet in?",
+        "Secrets Manager, Parameter Store and KMS are three services."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Errors you will hit in week one",
+      "columns": ["Symptom", "Cause", "Fix"],
+      "rows": [
+        ["403 on a blob while being Owner", "No data-plane role assigned", "Add Storage Blob Data Contributor at the right scope"],
+        ["Role assignment 'works' only on retry", "Role assignments are eventually consistent", "Add a retry, or wait, in deployment scripts"],
+        ["Cannot assign a role as Contributor", "Contributor excludes role assignment", "Use User Access Administrator or Owner"],
+        ["Bicep deployment did not remove a resource", "Incremental mode is the default and is additive", "Use complete mode deliberately, understanding it deletes"],
+        ["Vault name unavailable after deleting it", "Soft delete retains the name", "Purge it, or pick a new name"]
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Week one checklist",
+      "items": [
+        { "id": "r-tenant", "text": "Tenant and subscription structure decided" },
+        { "id": "r-cli", "text": "Azure CLI installed, `az login` working, default subscription set" },
+        { "id": "r-rg", "text": "Resource group boundaries drawn around shared lifecycles" },
+        { "id": "r-dataplane", "text": "Team briefed on the control-plane vs data-plane role split" },
+        { "id": "r-defender", "text": "Defender for Cloud enabled" },
+        { "id": "r-budget", "text": "Budget with an alert at subscription scope" },
+        { "id": "r-locks", "text": "Resource locks on anything whose accidental deletion would ruin a day" }
+      ]
+    },
+    {
+      "kind": "links",
+      "links": [
+        { "label": "Azure RBAC overview", "url": "https://learn.microsoft.com/azure/role-based-access-control/overview", "cloud": "azure" },
+        { "label": "Azure for AWS professionals", "url": "https://learn.microsoft.com/azure/architecture/aws-professional/", "cloud": "azure" },
+        { "label": "Sign in with the Azure CLI", "url": "https://learn.microsoft.com/cli/azure/authenticate-azure-cli", "cloud": "azure" }
+      ]
+    }
+  ],
+  "related": ["r-foundations-resource-model", "r-identity-model-shift", "r-appdev-credentials-in-code"]
+}

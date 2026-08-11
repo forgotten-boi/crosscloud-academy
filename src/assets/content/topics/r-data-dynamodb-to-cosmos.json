@@ -1,0 +1,229 @@
+{
+  "id": "r-data-dynamodb-to-cosmos",
+  "domainId": "data",
+  "direction": "aws-to-azure",
+  "title": "DynamoDB to Cosmos DB is the easy direction",
+  "subtitle": "Your access patterns port unchanged — the work is deciding what to un-denormalise",
+  "difficulty": "intermediate",
+  "readingMinutes": 12,
+  "tags": [
+    "dynamodb",
+    "cosmos",
+    "single table design",
+    "ru",
+    "indexing"
+  ],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "This is the good direction",
+      "body": [
+        "Going Azure to AWS, Cosmos DB to DynamoDB is a data-model rewrite: you lose ad-hoc querying and have to design every access pattern into a key or an index in advance.",
+        "Coming the other way, that constraint lifts. Cosmos DB indexes every property by default and takes SQL-like queries with arbitrary `WHERE` clauses. Everything DynamoDB could answer, Cosmos can answer — plus everything it could not.",
+        "So the migration itself is genuinely straightforward. The interesting question is what to do with the freedom, and where it costs you."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "What changes",
+      "azureTitle": "Cosmos DB (NoSQL API)",
+      "awsTitle": "DynamoDB",
+      "azure": [
+        "Every property indexed by default",
+        "SQL-like SELECT with arbitrary WHERE, ORDER BY, JOIN over arrays",
+        "Partition key; `id` unique within the partition",
+        "Five consistency levels, set at account level",
+        "Throughput in RU/s — provisioned, autoscale or serverless",
+        "Items up to 2 MB",
+        "Change feed, with a built-in processor library"
+      ],
+      "aws": [
+        "Only the keys you define",
+        "Query by partition key and sort key; Scan is a full read",
+        "Partition key + optional sort key",
+        "Eventual or strong, chosen per request",
+        "RCU/WCU or on-demand",
+        "Items up to 400 KB",
+        "DynamoDB Streams"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "The lift-and-shift works — and leaves value on the table",
+      "body": [
+        "You can carry your single-table design across unchanged. Keep `pk` and `sk`, keep the composite key strings, keep the GSI attributes, and everything works. Cosmos will happily store `PK=CUSTOMER#42, SK=ORDER#1001` and query it.",
+        "That is a legitimate first step, and for a low-risk migration it is the right one. But it preserves a design whose only reason for existing was DynamoDB's inability to query. Overlapping entity types in one container, key strings that encode meaning, and duplicated attributes for index projections all become overhead rather than necessity.",
+        "The honest sequence: **move first with the model intact, then simplify as a separate piece of work.** Combining the migration and the redesign is the mistake this guide warns about in both directions."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The same access patterns, both databases",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "DynamoDB (what you have)",
+          "code": "import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';\n\n// A customer's orders — served by the base table's key design\nconst { Items } = await ddb.send(new QueryCommand({\n  TableName: 'shop',\n  KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)',\n  ExpressionAttributeValues: { ':pk': 'CUSTOMER#42', ':prefix': 'ORDER#' },\n  ScanIndexForward: false,\n  Limit: 20,\n}));\n\n// Pending orders across customers — needed a GSI designed in advance\nconst { Items: pending } = await ddb.send(new QueryCommand({\n  TableName: 'shop',\n  IndexName: 'GSI1',\n  KeyConditionExpression: 'GSI1PK = :status AND GSI1SK > :since',\n  ExpressionAttributeValues: { ':status': 'STATUS#pending', ':since': '2026-01-01' },\n}));"
+        },
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Cosmos DB, model carried across",
+          "code": "import { CosmosClient } from '@azure/cosmos';\nimport { DefaultAzureCredential } from '@azure/identity';\n\nconst container = new CosmosClient({ endpoint, aadCredentials: new DefaultAzureCredential() })\n  .database('shop')\n  .container('items');\n\n// Same keys, same query shape — a single-partition query, cheap\nconst { resources: orders } = await container.items.query({\n  query: 'SELECT * FROM c WHERE c.pk = @pk AND STARTSWITH(c.sk, @prefix) ORDER BY c.sk DESC OFFSET 0 LIMIT 20',\n  parameters: [\n    { name: '@pk', value: 'CUSTOMER#42' },\n    { name: '@prefix', value: 'ORDER#' },\n  ],\n}, { partitionKey: 'CUSTOMER#42' }).fetchAll();"
+        },
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Cosmos DB, using what you could not before",
+          "code": "// No GSI required. No key design decided months ago. Just a query.\nconst { resources: pending } = await container.items.query({\n  query: `SELECT * FROM c\n          WHERE c.type = 'order'\n            AND c.status = @status\n            AND c.createdAt > @since\n            AND c.total > @minimum\n          ORDER BY c.createdAt DESC`,\n  parameters: [\n    { name: '@status', value: 'pending' },\n    { name: '@since', value: '2026-01-01' },\n    { name: '@minimum', value: 100 },\n  ],\n}).fetchAll();\n\n// This is a cross-partition query: correct, flexible, and more\n// expensive in RUs than the single-partition one above. Measure it.\n"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Cross-partition queries are the new Scan",
+      "body": [
+        "The freedom has a price, and it is the same shape as the one you already know. A query without a partition key fans out across every physical partition and charges RUs accordingly.",
+        "It is far better than a DynamoDB Scan — the index does the work, so it reads matching items rather than everything — but it is not free, and a cross-partition query in a hot request path will show up in your RU bill.",
+        "The discipline transfers: know which of your queries are single-partition, and keep those on the hot path. `x-ms-request-charge` on every response tells you exactly what a query cost. Read it during load testing rather than after the first invoice."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Concept translation",
+      "columns": [
+        "DynamoDB",
+        "Cosmos DB",
+        "Note"
+      ],
+      "rows": [
+        [
+          "Partition key + sort key",
+          "Partition key + `id`",
+          "Sort ordering comes from the query, not the key"
+        ],
+        [
+          "GSI / LSI",
+          "(usually nothing)",
+          "Default indexing covers most cases; composite indexes for multi-property ORDER BY"
+        ],
+        [
+          "RCU / WCU, on-demand",
+          "RU/s — provisioned, autoscale or serverless",
+          "Autoscale is the closest to on-demand"
+        ],
+        [
+          "ConditionExpression",
+          "ETag + If-Match, or a stored procedure",
+          "Optimistic concurrency rather than arbitrary conditions"
+        ],
+        [
+          "DynamoDB Streams",
+          "Change feed",
+          "The processor library handles leases for you"
+        ],
+        [
+          "TTL attribute",
+          "TTL (`ttl` in seconds)",
+          "Same idea, also asynchronous"
+        ],
+        [
+          "Global Tables",
+          "Multi-region writes",
+          "Conflict resolution is configurable, not just last-writer-wins"
+        ],
+        [
+          "Transactions (TransactWriteItems)",
+          "Transactional batch, within one partition key",
+          "Narrower scope — check your transactions fit"
+        ]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Two things that are genuinely worse",
+      "body": [
+        "**Transaction scope.** DynamoDB's `TransactWriteItems` spans partitions and even tables. A Cosmos transactional batch is limited to a single partition key within one container. If you relied on cross-partition transactions, that is a design change, not a translation.",
+        "**Conditional writes.** `ConditionExpression` could assert anything about the item. Cosmos gives you ETag-based optimistic concurrency, which covers the version-check case well and the 'only if this other attribute is still X' case not at all. Stored procedures can fill the gap, at the cost of writing JavaScript that runs in the database."
+      ]
+    },
+    {
+      "kind": "steps",
+      "heading": "Running the migration",
+      "steps": [
+        {
+          "title": "Pick the partition key, and check the cardinality",
+          "detail": "Your DynamoDB partition key is usually the right choice, and the hot-partition rules are identical. If it was skewed on DynamoDB it will be skewed here."
+        },
+        {
+          "title": "Start with autoscale throughput",
+          "detail": "Autoscale RU/s is the closest equivalent to on-demand capacity and removes the sizing decision while you learn the workload's real cost."
+        },
+        {
+          "title": "Tune the indexing policy for write-heavy containers",
+          "detail": "Indexing every property costs write RUs. For containers with heavy writes and few query shapes, excluding paths is a real saving — this is the one place the default is not free."
+        },
+        {
+          "title": "Migrate with the Data Migration Tool or a change-feed bridge",
+          "detail": "For a low-downtime cutover, read DynamoDB Streams and write into Cosmos, backfilling historical items in parallel — the same dual-write shape used elsewhere in this guide."
+        },
+        {
+          "title": "Dual-write, read from DynamoDB, then flip",
+          "detail": "Compare results while DynamoDB is still authoritative. The transformation is thin in this direction, but items over 400 KB that were split will need reassembling."
+        },
+        {
+          "title": "Then, separately, consider simplifying the model",
+          "detail": "Split entity types into containers, drop synthetic index attributes, and let queries do the work. As its own change, with its own tests."
+        }
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        {
+          "id": "r-pk",
+          "text": "Partition key chosen and cardinality checked"
+        },
+        {
+          "id": "r-ru",
+          "text": "Autoscale RU/s to start; request charges measured under load"
+        },
+        {
+          "id": "r-xpart",
+          "text": "Cross-partition queries identified and kept off hot paths"
+        },
+        {
+          "id": "r-index",
+          "text": "Indexing policy tuned for write-heavy containers"
+        },
+        {
+          "id": "r-txn",
+          "text": "Cross-partition transactions identified and redesigned"
+        },
+        {
+          "id": "r-cond",
+          "text": "ConditionExpression usage mapped to ETag concurrency or stored procedures"
+        },
+        {
+          "id": "r-size",
+          "text": "Items over 400 KB (previously split) reassembled where sensible"
+        },
+        {
+          "id": "r-later",
+          "text": "Model simplification scheduled as separate work, not bundled into the cutover"
+        }
+      ]
+    }
+  ],
+  "related": [
+    "r-appdev-credentials-in-code",
+    "r-operations-cost-model",
+    "r-compute-landing"
+  ]
+}

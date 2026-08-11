@@ -14,7 +14,7 @@ import { orient } from './orient';
   template: `
     @let m = view();
 
-    <a class="card" [routerLink]="['/mapping', m.id]">
+    <a class="card a2a-surface" [routerLink]="['/mapping', m.id]">
       <div class="pair">
         <span class="side" [class]="m.fromCloud">{{ m.from.name }}</span>
         <ion-icon name="arrow-forward-outline" class="arrow" />
@@ -30,12 +30,8 @@ import { orient } from './orient';
     }
 
     .card {
-      display: block;
       position: relative;
       padding: 0.85rem 1rem 0.9rem;
-      border-radius: var(--a2a-radius);
-      background: var(--ion-card-background, var(--ion-color-step-50, #fff));
-      border: 1px solid var(--ion-color-step-150, rgba(127, 127, 127, 0.18));
       text-decoration: none;
       color: var(--ion-text-color);
     }

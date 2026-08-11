@@ -1,0 +1,121 @@
+{
+  "id": "r-operations-cost-model",
+  "domainId": "operations",
+  "direction": "aws-to-azure",
+  "title": "Where the Azure bill differs",
+  "subtitle": "The traps move — ingestion replaces retention, and NAT is still NAT",
+  "difficulty": "intermediate",
+  "readingMinutes": 9,
+  "tags": ["cost", "ingestion", "log analytics", "reservations", "hybrid benefit", "finops"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Compute and storage cost roughly what you would expect. What changes is *which* architectural choices generate a surprise, and the traps are not the same ones you learned to avoid on AWS.",
+        "No prices appear on this page — rates change and a stale figure is worse than none. Use the Azure Pricing Calculator for current numbers."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "The surprises, in rough order of frequency",
+      "columns": ["Line item", "Why it appears", "What to do"],
+      "rows": [
+        ["Log Analytics ingestion", "Billed per GB, and Application Insights is verbose by default", "Set a daily cap; tune sampling; trim dependency collection"],
+        ["NAT gateway data processing", "Hourly plus per GB, exactly as on AWS", "The one trap that transfers unchanged"],
+        ["Private endpoints", "Hourly per endpoint plus per GB — no free gateway equivalent", "Use service endpoints where a private IP is not required"],
+        ["Defender for Cloud plans", "Enabled per resource type, billed per resource", "Enable per plan deliberately, not everything at once"],
+        ["Azure Bastion", "An hourly resource, unlike agent-based Session Manager", "One shared Bastion per hub VNet, not one per spoke"],
+        ["Cosmos DB provisioned RU/s", "Charged whether used or not", "Autoscale or serverless until the workload is understood"],
+        ["App Service plan", "Billed while it exists, even with no app running", "Delete empty plans; consolidate apps onto shared plans"],
+        ["Managed disks", "Billed on provisioned size, not used", "Right-size; snapshots accumulate here too"],
+        ["Public IP addresses", "Standard SKU IPs bill while allocated", "Sweep for unattached ones, as with Elastic IPs"],
+        ["Sentinel ingestion", "Per GB on top of Log Analytics", "Choose connectors rather than connecting everything"],
+        ["Bandwidth between regions", "Billed, like cross-AZ on AWS", "Cross-zone within a region is generally not charged"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The trap swaps: retention becomes ingestion",
+      "body": [
+        "On AWS the quiet cost was **CloudWatch log retention**, because log groups never expire by default, and **custom metric cardinality**, because metrics are billed per unique dimension combination.",
+        "On Azure, retention has a generous included period and platform metrics are free — so both of those largely stop being the problem. The problem becomes **ingestion**: everything sent to Log Analytics is billed per gigabyte, and Application Insights' automatic dependency tracking sends a lot.",
+        "So the discipline inverts. There you rationed dimensions and set retention. Here you ration what you send. **Set a daily cap on the Application Insights resource on day one** — it is the only thing standing between a runaway retry loop and an unbounded overnight bill."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "What gets cheaper and what does not",
+      "azureTitle": "Often cheaper or simpler on Azure",
+      "awsTitle": "Often cheaper or simpler on AWS",
+      "azure": [
+        "Cost by resource group, free and needing no tag activation",
+        "AKS control plane free on the standard tier",
+        "Platform metrics free at one-minute resolution",
+        "Azure Hybrid Benefit if you own Windows or SQL Server licences",
+        "Key Vault billed per operation, not per secret per month",
+        "Cross-zone traffic within a region generally not charged"
+      ],
+      "aws": [
+        "Free gateway VPC endpoints for S3 and DynamoDB",
+        "Graviton price-performance across many services",
+        "Spot capacity with deeper integration into ASGs and EKS",
+        "S3 Intelligent-Tiering, automatic with no policy to write",
+        "Shield Standard included, where DDoS Network Protection is paid",
+        "Session Manager needs no deployed infrastructure"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Attribution gets easier",
+      "body": [
+        "This is a genuine improvement. Cost analysis grouped by resource group works immediately, with no equivalent of AWS's cost allocation tag activation — and no window of permanently unattributable spend from before you switched a tag on.",
+        "Tags still matter for finer-grained reporting, and the one thing to know is that **tags on a resource group do not inherit to the resources inside it**. If you want tag-based reporting below group level, enforce the tags with an Azure Policy `modify` effect, which will apply them for you — something AWS made you build with Config plus a remediation runbook."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Guardrails to set on day one",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "The daily cap that matters most",
+          "code": "# Application Insights daily ingestion cap. Without this, a retry\n# storm can generate an unbounded bill overnight.\naz monitor app-insights component update \\\n  --resource-group rg-payments-prod \\\n  --app appi-payments \\\n  --set properties.DailyCapGb=5\n\n# Workspace-level cap as a backstop\naz monitor log-analytics workspace update \\\n  --resource-group rg-payments-prod \\\n  --workspace-name law-payments \\\n  --set workspaceCapping.dailyQuotaGb=10"
+        },
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "Budget and orphan sweep",
+          "code": "# Budget with a forecast alert, at subscription scope\naz consumption budget create \\\n  --budget-name monthly-all --amount 5000 \\\n  --category cost --time-grain monthly \\\n  --start-date 2026-08-01 --end-date 2027-08-01\n\n# The usual offenders — the mirror of unattached EBS volumes\n# and idle Elastic IPs\naz disk list --query \"[?diskState=='Unattached'].{Name:name,GB:diskSizeGb}\" -o table\naz network public-ip list --query \"[?ipConfiguration==null].name\" -o table\naz appservice plan list --query \"[?numberOfSites==\\`0\\`].name\" -o table\n\n# Cost by resource group — free, immediate, no tag activation\naz consumption usage list --output table"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Check Hybrid Benefit before sizing anything",
+      "body": [
+        "If your organisation owns Windows Server or SQL Server licences with Software Assurance, Azure Hybrid Benefit applies them to VMs, SQL Database and SQL Managed Instance. For Windows-heavy estates this can change the comparison materially, and it has no AWS equivalent of the same reach.",
+        "The same advice as the other direction otherwise: run at least one full billing cycle at steady state before committing to reservations or savings plans. Buying before the workload settles locks you into a shape that changes two months later."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Cost hygiene checklist",
+      "items": [
+        { "id": "r-cap", "text": "Daily ingestion cap on every Application Insights resource" },
+        { "id": "r-sampling", "text": "Sampling tuned; dependency collection trimmed for chatty internal calls" },
+        { "id": "r-budget", "text": "Budget with a forecast alert per subscription" },
+        { "id": "r-anomaly", "text": "Cost anomaly alerts enabled" },
+        { "id": "r-plans", "text": "Defender for Cloud plans enabled deliberately, not wholesale" },
+        { "id": "r-orphans", "text": "Regular sweep for unattached disks, idle public IPs and empty App Service plans" },
+        { "id": "r-nat", "text": "NAT gateway data processing understood — the one trap that transfers" },
+        { "id": "r-hybrid", "text": "Azure Hybrid Benefit evaluated for Windows and SQL Server workloads" },
+        { "id": "r-commit", "text": "Reservations deferred until at least one steady-state billing cycle" }
+      ]
+    }
+  ],
+  "related": ["r-observability-app-insights", "r-networking-vpc-to-vnet", "r-foundations-resource-model"]
+}

@@ -1,10 +1,19 @@
-// Theme for the Azure -> AWS guide.
+// Theme for CrossCloud Academy.
 //
 // Two brand accents carry a lot of meaning in this app: content is constantly
 // showing "this on Azure" against "that on AWS", so those two colours are
 // defined once here and used by every comparison surface.
+//
+// Dark mode is switched by a single `data-theme` attribute on <html>, set by
+// ThemeService (core/services/theme.service.ts) and — for the very first
+// paint, before Angular has booted — by the inline script in index.html.
+// There is deliberately no `@media (prefers-color-scheme: dark)` fallback
+// here: the app is a JS-rendered SPA (nothing renders without JS regardless),
+// so the attribute is always present by the time anything is visible, and a
+// second, independent switching mechanism would just be one more way for
+// system preference and explicit choice to disagree.
 
-:root {
+@mixin light-tokens {
   --ion-color-primary: #0b6bcb;
   --ion-color-primary-rgb: 11, 107, 203;
   --ion-color-primary-contrast: #ffffff;
@@ -65,45 +74,80 @@
   --a2a-code-bg: #1e2430;
   --a2a-code-fg: #e6edf3;
 
-  --a2a-radius: 14px;
+  // Elevation. Light mode gets a real drop shadow; dark mode (below) trades
+  // it for a soft border-like glow, since black shadows read as murky mud on
+  // a dark surface rather than as lift.
+  --a2a-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.04);
+  --a2a-shadow-md: 0 4px 10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --a2a-shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.12), 0 3px 8px rgba(15, 23, 42, 0.07);
+  --a2a-hairline: rgba(15, 23, 42, 0.09);
+
+  --a2a-hero-gradient: linear-gradient(
+    135deg,
+    rgba(11, 107, 203, 0.1),
+    rgba(217, 119, 6, 0.08) 60%,
+    transparent
+  );
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ion-color-primary: #63a4f0;
-    --ion-color-primary-rgb: 99, 164, 240;
-    --ion-color-primary-contrast: #0b1220;
-    --ion-color-primary-contrast-rgb: 11, 18, 32;
-    --ion-color-primary-shade: #5790d3;
-    --ion-color-primary-tint: #73acf2;
+@mixin dark-tokens {
+  --ion-color-primary: #63a4f0;
+  --ion-color-primary-rgb: 99, 164, 240;
+  --ion-color-primary-contrast: #0b1220;
+  --ion-color-primary-contrast-rgb: 11, 18, 32;
+  --ion-color-primary-shade: #5790d3;
+  --ion-color-primary-tint: #73acf2;
 
-    --ion-color-success: #4ec9a0;
-    --ion-color-success-rgb: 78, 201, 160;
-    --ion-color-success-contrast: #0b1220;
-    --ion-color-success-contrast-rgb: 11, 18, 32;
+  --ion-color-success: #4ec9a0;
+  --ion-color-success-rgb: 78, 201, 160;
+  --ion-color-success-contrast: #0b1220;
+  --ion-color-success-contrast-rgb: 11, 18, 32;
 
-    --ion-color-warning: #e0a24a;
-    --ion-color-warning-rgb: 224, 162, 74;
-    --ion-color-warning-contrast: #0b1220;
-    --ion-color-warning-contrast-rgb: 11, 18, 32;
+  --ion-color-warning: #e0a24a;
+  --ion-color-warning-rgb: 224, 162, 74;
+  --ion-color-warning-contrast: #0b1220;
+  --ion-color-warning-contrast-rgb: 11, 18, 32;
 
-    --ion-color-danger: #f0736c;
-    --ion-color-danger-rgb: 240, 115, 108;
-    --ion-color-danger-contrast: #0b1220;
-    --ion-color-danger-contrast-rgb: 11, 18, 32;
+  --ion-color-danger: #f0736c;
+  --ion-color-danger-rgb: 240, 115, 108;
+  --ion-color-danger-contrast: #0b1220;
+  --ion-color-danger-contrast-rgb: 11, 18, 32;
 
-    --a2a-azure: #63a4f0;
-    --a2a-azure-soft: rgba(99, 164, 240, 0.14);
-    --a2a-azure-border: rgba(99, 164, 240, 0.4);
-    --a2a-aws: #f0a04b;
-    --a2a-aws-soft: rgba(240, 160, 75, 0.14);
-    --a2a-aws-border: rgba(240, 160, 75, 0.42);
+  --a2a-azure: #63a4f0;
+  --a2a-azure-soft: rgba(99, 164, 240, 0.14);
+  --a2a-azure-border: rgba(99, 164, 240, 0.4);
+  --a2a-aws: #f0a04b;
+  --a2a-aws-soft: rgba(240, 160, 75, 0.14);
+  --a2a-aws-border: rgba(240, 160, 75, 0.42);
 
-    --a2a-direct: #4ec9a0;
-    --a2a-close: #63a4f0;
-    --a2a-partial: #e0a24a;
-    --a2a-none: #f0736c;
+  --a2a-direct: #4ec9a0;
+  --a2a-close: #63a4f0;
+  --a2a-partial: #e0a24a;
+  --a2a-none: #f0736c;
 
-    --a2a-code-bg: #11161f;
-  }
+  --a2a-code-bg: #11161f;
+
+  --a2a-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --a2a-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --a2a-shadow-lg: 0 16px 32px rgba(0, 0, 0, 0.5);
+  --a2a-hairline: rgba(255, 255, 255, 0.1);
+
+  --a2a-hero-gradient: linear-gradient(
+    135deg,
+    rgba(99, 164, 240, 0.16),
+    rgba(240, 160, 75, 0.12) 60%,
+    transparent
+  );
+}
+
+:root {
+  @include light-tokens;
+
+  --a2a-radius: 14px;
+  --a2a-radius-sm: 10px;
+  --a2a-transition: 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-theme='dark'] {
+  @include dark-tokens;
 }

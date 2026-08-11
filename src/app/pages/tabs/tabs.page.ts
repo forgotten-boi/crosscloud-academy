@@ -46,6 +46,24 @@ import { ProgressService } from '../../core/services/progress.service';
       </ion-tab-bar>
     </ion-tabs>
   `,
+  styles: `
+    ion-tab-bar {
+      --color-selected: var(--ion-color-primary);
+      border-top: 1px solid var(--a2a-hairline);
+    }
+
+    ion-tab-button {
+      transition: color var(--a2a-transition);
+    }
+
+    ion-tab-button ion-icon {
+      transition: transform var(--a2a-transition);
+    }
+
+    ion-tab-button.tab-selected ion-icon {
+      transform: translateY(-1px) scale(1.08);
+    }
+  `,
 })
 export class TabsPage {
   protected readonly progress = inject(ProgressService);

@@ -1,0 +1,120 @@
+{
+  "id": "r-observability-app-insights",
+  "domainId": "observability",
+  "direction": "aws-to-azure",
+  "title": "You get an APM product back",
+  "subtitle": "Application Insights replaces the CloudWatch, X-Ray and ADOT assembly — and bills by ingestion",
+  "difficulty": "intermediate",
+  "readingMinutes": 10,
+  "tags": ["cloudwatch", "x-ray", "application insights", "kql", "sampling", "cost"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "This is the biggest day-to-day gain of the direction",
+      "body": [
+        "On AWS you assembled observability: CloudWatch metrics, CloudWatch Logs, X-Ray for traces, ADOT collectors to feed it, and Application Signals on top for service-level views. Four things to configure and keep configured.",
+        "Application Insights is one SDK reference and a connection string. Out of that you get request rates and latencies, dependency timings for every outbound call, exception aggregation with stack traces, a live metrics stream, and an application map — automatically, without instrumenting each call.",
+        "The dependency tracking in particular is the thing you could not get on AWS without real work. It is the strongest single argument for this direction."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Where each capability lands",
+      "columns": ["AWS", "Azure", "Note"],
+      "rows": [
+        ["CloudWatch Metrics", "Azure Monitor metrics", "Platform metrics free, one-minute resolution by default"],
+        ["CloudWatch Logs", "Log Analytics workspace", "One workspace, not per-log-group"],
+        ["CloudWatch Logs Insights", "KQL", "Substantially more expressive"],
+        ["X-Ray", "Application Insights transaction search + application map", "Automatic, not opt-in per call"],
+        ["ADOT collector", "(not required)", "OpenTelemetry is supported if you prefer it"],
+        ["Application Signals", "Application Insights + workbooks", "Included"],
+        ["CloudWatch Alarms + SNS", "Alert rules + action groups", "Action groups are reusable targets"],
+        ["Embedded Metric Format", "Custom metrics / TrackMetric", "No log-shaped workaround needed"],
+        ["CloudWatch Synthetics", "Availability tests", "Comparable"],
+        ["CloudTrail", "Activity log", "Diagnostic setting to retain beyond 90 days"]
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "What instrumentation costs you",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "AWS — the assembly",
+          "code": "// 1. A collector: ADOT sidecar on ECS, layer on Lambda, DaemonSet on EKS\n// 2. SDK auto-instrumentation configured per runtime\n// 3. X-Ray sampling rules tuned so rare errors are actually captured\n// 4. Structured logs, because Logs Insights cannot usefully query prose\n// 5. EMF or PutMetricData for business metrics, watching cardinality\n\nimport { Logger } from '@aws-lambda-powertools/logger';\nimport { Metrics, MetricUnit } from '@aws-lambda-powertools/metrics';\nimport { Tracer } from '@aws-lambda-powertools/tracer';\n\nconst logger = new Logger({ serviceName: 'payments' });\nconst metrics = new Metrics({ namespace: 'Payments' });\nconst tracer = new Tracer({ serviceName: 'payments' });"
+        },
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Azure — the whole thing",
+          "code": "import { useAzureMonitor } from '@azure/monitor-opentelemetry';\n\n// Requests, dependencies, exceptions and traces, automatically.\n// APPLICATIONINSIGHTS_CONNECTION_STRING is set by the platform\n// when the resource is linked to the app.\nuseAzureMonitor();\n\n// Business metrics and custom events use the ordinary OpenTelemetry\n// API from here — no separate metrics transport to configure.\nimport { metrics as otelMetrics } from '@opentelemetry/api';\nconst meter = otelMetrics.getMeter('payments');\nconst ordersProcessed = meter.createCounter('orders_processed');\n\nordersProcessed.add(1, { environment: 'prod' });   // low cardinality only"
+        },
+        {
+          "cloud": "azure",
+          "language": "sql",
+          "label": "KQL — what replaces Logs Insights",
+          "code": "// Slowest operations, with percentiles — one query, no stats plumbing\nrequests\n| where timestamp > ago(1h)\n| summarize count(), avg(duration), percentile(duration, 95) by name\n| order by percentile_duration_95 desc\n\n// Exceptions grouped by type\nexceptions\n| where timestamp > ago(24h)\n| summarize count() by type, outerMessage\n| order by count_ desc\n\n// Follow one request across services — the join Logs Insights lacked\nrequests\n| where operation_Id == \"c9e8a1f2\"\n| join kind=leftouter dependencies on operation_Id\n| project timestamp, name, target, duration, success"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "The cost model inverts",
+      "body": [
+        "CloudWatch's expensive surprises were **log retention** (never expires by default) and **custom metric cardinality** (billed per unique dimension combination). Both were structural.",
+        "Azure's expensive surprise is **ingestion**. Log Analytics bills per gigabyte ingested, and Application Insights' automatic dependency tracking is verbose by design — every outbound HTTP call, every SQL query, every queue operation becomes telemetry.",
+        "So the discipline flips. On AWS you rationed metric dimensions and set retention. Here you ration *what you send*: adjust sampling, turn off dependency collection for chatty internal calls, and set a daily cap on the Application Insights resource so a runaway loop cannot generate an unbounded bill overnight.",
+        "The daily cap is the single most valuable setting on this page. Set it on day one."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Sampling, and why your trace is missing",
+      "body": [
+        "X-Ray sampled by default, which meant the trace for a rare error might never have been recorded. Application Insights does the same thing with **adaptive sampling**, which adjusts the rate to hold telemetry volume at a target.",
+        "The consequence is identical and worth stating plainly: when you go looking for the one failed request a customer complained about, it may not be there. The difference is that Application Insights preserves related telemetry together — if a request is sampled in, its dependencies and exceptions come with it — so you do not get half a transaction.",
+        "For low-volume services, turn sampling off and keep everything. For high-volume ones, leave it on and accept the trade, or use ingestion sampling with a fixed rate you can reason about."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Habits to change",
+      "azureTitle": "On Azure",
+      "awsTitle": "On AWS you learned",
+      "azure": [
+        "Set a daily ingestion cap before anything else",
+        "Ration what you send; sampling is the main lever",
+        "KQL joins across tables in one query",
+        "Dependency tracking is automatic — including the noisy calls",
+        "Retention has an included period, then bills per GB",
+        "Alert rules with action groups as reusable targets"
+      ],
+      "aws": [
+        "Set retention on every log group before anything else",
+        "Ration metric dimensions; cardinality is the main risk",
+        "Logs Insights per log group, no joins",
+        "Instrument each dependency deliberately with ADOT",
+        "Logs never expire unless you say so",
+        "One SNS topic per alarm family"
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        { "id": "r-cap", "text": "Daily ingestion cap set on the Application Insights resource" },
+        { "id": "r-sampling", "text": "Sampling strategy chosen deliberately per service, not left at the default" },
+        { "id": "r-workspace", "text": "Workspace-based Application Insights, with retention set per table" },
+        { "id": "r-noise", "text": "Dependency collection trimmed for chatty internal calls" },
+        { "id": "r-cardinality", "text": "Custom metric dimensions kept low-cardinality — the lesson still applies" },
+        { "id": "r-alerts", "text": "Alert rules on failure rate, latency and availability, with action groups" },
+        { "id": "r-activity", "text": "Activity log exported to the workspace for retention beyond 90 days" }
+      ]
+    }
+  ],
+  "related": ["r-compute-landing", "r-operations-cost-model", "r-messaging-service-bus"]
+}

@@ -1,0 +1,141 @@
+{
+  "id": "r-identity-model-shift",
+  "domainId": "identity",
+  "direction": "aws-to-azure",
+  "title": "Three services become one directory",
+  "subtitle": "IAM, Identity Center and Cognito all land in Entra ID — and what you give up",
+  "difficulty": "intermediate",
+  "readingMinutes": 11,
+  "tags": ["iam", "entra", "rbac", "managed identity", "data plane"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "This is the mirror image of the hardest concept going the other way, and it is much easier in this direction. The three-way split you learned on AWS — IAM for infrastructure, Identity Center for humans, Cognito for your application's users — collapses into one directory. Entra ID serves all three populations.",
+        "The simplification is real. What you should walk in knowing is where Azure's model is *less* expressive than IAM, because those are the patterns that need rethinking rather than translating."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Where each population goes",
+      "columns": ["Who is signing in", "On AWS", "On Azure"],
+      "rows": [
+        ["Employees managing infrastructure", "IAM Identity Center + IAM policies", "Entra ID + Azure RBAC"],
+        ["Workloads calling other services", "IAM roles via instance/task metadata", "Managed identities + role assignments"],
+        ["Your application's end users", "Amazon Cognito", "Entra External ID"],
+        ["CI/CD pipelines", "IAM OIDC provider + AssumeRoleWithWebIdentity", "Federated credential on an app registration"],
+        ["Legacy apps needing Kerberos/LDAP", "AWS Managed Microsoft AD", "Entra Domain Services"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "Control plane and data plane are separate",
+      "body": [
+        "IAM has one permission surface. Azure has two, and this is the single most common source of confusion for AWS engineers.",
+        "**Control plane** (`management.azure.com`) governs the resource: create it, configure it, delete it, read its keys. `Owner` and `Contributor` live here.",
+        "**Data plane** governs what is inside it: read a blob, get a secret, send a message. This needs its own role — `Storage Blob Data Contributor`, `Key Vault Secrets User`, `Azure Service Bus Data Sender`.",
+        "Being Owner of a storage account does not let you read a blob. There is no equivalent to this in IAM, where `s3:GetObject` and `s3:PutBucketPolicy` sit in the same policy. Assume every data access needs a second role assignment and you will save yourself a lot of time."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "What Azure RBAC does not have",
+      "body": [
+        "Three IAM capabilities have no direct counterpart, and designs that leaned on them need changing rather than porting.",
+        "**Explicit Deny in identity policies.** Azure RBAC is additive. Deny assignments exist but are created by Azure (through Blueprints and managed apps), not authored freely. A pattern like 'PowerUser but explicitly denied from touching production tables' has to become a narrower scope or a custom role definition instead.",
+        "**Resource-based policies.** There is no bucket policy, no queue policy, no key policy. Access to a resource is granted by assigning a role at that resource's scope — always from the identity side. Cross-tenant sharing therefore works differently and usually involves guest identities or a shared managed identity rather than two agreeing documents.",
+        "**Permission boundaries and session policies.** Nothing caps what a role assignment can grant the way a boundary did. Delegated administration relies on scoping and on custom roles rather than on a ceiling."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Granting an app access to storage",
+      "azureTitle": "Azure",
+      "awsTitle": "AWS, as you do it now",
+      "azure": [
+        "1. Enable a managed identity on the App Service or Container App",
+        "2. Assign it 'Storage Blob Data Contributor' scoped to the storage account",
+        "3. Code uses DefaultAzureCredential — done"
+      ],
+      "aws": [
+        "1. Create an IAM role with a trust policy naming the compute service",
+        "2. Attach an identity policy for the bucket ARN and the object ARN",
+        "3. Attach the role to the compute (task role, not execution role)",
+        "4. Grant on the bucket policy and KMS key if cross-account or CMK-encrypted",
+        "5. Code constructs the client with no credentials — done"
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The whole grant, end to end",
+      "note": "Two commands where AWS needed two JSON documents and an attachment. Note that the role is a data-plane role.",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "Azure",
+          "code": "# 1. Give the app an identity\nPRINCIPAL=$(az webapp identity assign \\\n  --name app-payments --resource-group rg-payments-prod \\\n  --query principalId --output tsv)\n\n# 2. Grant it the DATA-plane role at the storage account scope.\n#    'Contributor' here would let it manage the account and still\n#    fail to read a blob.\naz role assignment create \\\n  --assignee-object-id $PRINCIPAL \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"Storage Blob Data Contributor\" \\\n  --scope $(az storage account show -n stpaymentsprod \\\n            --query id --output tsv)"
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "The AWS policy you are replacing",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": \"s3:ListBucket\",\n      \"Resource\": \"arn:aws:s3:::my-app-uploads\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\"s3:GetObject\", \"s3:PutObject\"],\n      \"Resource\": \"arn:aws:s3:::my-app-uploads/*\"\n    }\n  ]\n}\n// Plus a trust policy, plus attaching it to the right role."
+        },
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Application code",
+          "code": "import { DefaultAzureCredential } from '@azure/identity';\nimport { BlobServiceClient } from '@azure/storage-blob';\n\n// The credential is an explicit constructor argument here, unlike the\n// AWS chain which is implicit. Same idea, more visible.\nconst blobs = new BlobServiceClient(\n  'https://stpaymentsprod.blob.core.windows.net',\n  new DefaultAzureCredential(),\n);\n\nconst data = await blobs\n  .getContainerClient('uploads')\n  .getBlockBlobClient('customers/42/avatar.png')\n  .downloadToBuffer();"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "System-assigned identities die with the resource",
+      "body": [
+        "A system-assigned managed identity is created and destroyed with its resource. Recreate the VM or App Service and you get a new principal id — and every role assignment referencing the old one is now orphaned.",
+        "For anything provisioned by IaC that may be replaced, use a **user-assigned** managed identity. It is a standalone resource with a stable id, it survives, and it can be shared by several resources — closest in spirit to an IAM role that several services assume.",
+        "Second gotcha in the same area: role assignments are eventually consistent. A deployment that assigns a role and immediately uses it can fail once and succeed on retry. Build the retry in."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Vocabulary translation",
+      "columns": ["AWS", "Azure", "Note"],
+      "rows": [
+        ["IAM role", "Role definition + role assignment", "The 'what' and the 'where' are separate objects"],
+        ["Identity policy", "Role definition", "Usually a built-in one; custom definitions are JSON"],
+        ["Trust policy", "(nothing)", "Managed identities need no trust document"],
+        ["Resource-based policy", "(nothing)", "Grant at the resource's scope from the identity side"],
+        ["Instance profile / task role", "Managed identity", "System-assigned or user-assigned"],
+        ["AssumeRole", "(rarely needed)", "Scope-based grants replace most cross-account assumption"],
+        ["IAM user + access key", "Service principal + client secret", "Equally discouraged; use managed identity or federation"],
+        ["Permission boundary", "(nothing)", "Use narrower scopes and custom roles"]
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Before the first workload",
+      "items": [
+        { "id": "r-dataroles", "text": "Team understands the control-plane / data-plane split" },
+        { "id": "r-uami", "text": "User-assigned managed identities used for anything IaC may replace" },
+        { "id": "r-nosecrets", "text": "No service principal client secrets — managed identity or federated credentials only" },
+        { "id": "r-scope", "text": "Role assignments made at the narrowest workable scope" },
+        { "id": "r-deny", "text": "Any IAM design that relied on explicit Deny has been redesigned" },
+        { "id": "r-retry", "text": "Deployment scripts retry on the role-assignment propagation delay" }
+      ]
+    },
+    {
+      "kind": "links",
+      "links": [
+        { "label": "Azure built-in roles", "url": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles", "cloud": "azure" },
+        { "label": "Managed identities overview", "url": "https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview", "cloud": "azure" }
+      ]
+    }
+  ],
+  "related": ["r-foundations-first-week", "r-appdev-credentials-in-code", "r-security-secrets"]
+}

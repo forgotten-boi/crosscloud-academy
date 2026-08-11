@@ -1,0 +1,113 @@
+{
+  "id": "r-devops-iac",
+  "domainId": "devops",
+  "direction": "aws-to-azure",
+  "title": "CloudFormation or CDK to Bicep",
+  "subtitle": "Better ergonomics, additive deployments, and no StackSets",
+  "difficulty": "intermediate",
+  "readingMinutes": 11,
+  "tags": ["cloudformation", "cdk", "bicep", "terraform", "iac", "deployment mode"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Coming from raw CloudFormation, Bicep is an unambiguous upgrade: typed, concise, with real modules and a `what-if` preview that is more useful than a change set. There is also no `UPDATE_ROLLBACK_FAILED` state to recover from, which anyone who has met it will appreciate.",
+        "Coming from CDK the trade is more even. You give up a general-purpose language and, more importantly, the L2 constructs that generated IAM policies for you. You gain a much shorter feedback loop and no synthesis step."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Choosing a tool",
+      "columns": ["You are on", "Usual target", "Why"],
+      "rows": [
+        ["CloudFormation YAML", "Bicep", "Same declarative model, far less verbose"],
+        ["AWS CDK", "Bicep, or Terraform", "Bicep for concision; Terraform if you miss a real language"],
+        ["Terraform", "Terraform", "Stay. The provider changes, the workflow does not"],
+        ["Serverless Framework / SAM", "Bicep, or the Azure Developer CLI (azd)", "azd covers the scaffold-and-deploy loop"]
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The same resource, three ways",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "yaml",
+          "label": "CloudFormation (what you have)",
+          "code": "Parameters:\n  BucketName:\n    Type: String\n\nResources:\n  UploadsBucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      BucketName: !Ref BucketName\n      PublicAccessBlockConfiguration:\n        BlockPublicAcls: true\n        BlockPublicPolicy: true\n        IgnorePublicAcls: true\n        RestrictPublicBuckets: true\n      BucketEncryption:\n        ServerSideEncryptionConfiguration:\n          - ServerSideEncryptionByDefault:\n              SSEAlgorithm: AES256\n      VersioningConfiguration:\n        Status: Enabled\n\nOutputs:\n  BucketArn:\n    Value: !GetAtt UploadsBucket.Arn"
+        },
+        {
+          "cloud": "azure",
+          "language": "bicep",
+          "label": "Bicep",
+          "code": "param location string = resourceGroup().location\nparam accountName string\n\nresource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {\n  name: accountName\n  location: location\n  sku: { name: 'Standard_LRS' }\n  kind: 'StorageV2'\n  properties: {\n    allowBlobPublicAccess: false\n    minimumTlsVersion: 'TLS1_2'\n    supportsHttpsTrafficOnly: true\n  }\n}\n\nresource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {\n  parent: storage\n  name: 'default'\n  properties: {\n    isVersioningEnabled: true\n  }\n}\n\noutput storageId string = storage.id"
+        },
+        {
+          "cloud": "azure",
+          "language": "bicep",
+          "label": "The role assignment CDK used to write for you",
+          "code": "// There is no `grantRead()` equivalent. Data-plane access is an\n// explicit role assignment, and this is the shape you will write\n// many times — worth putting in a module.\n\nparam principalId string\n\nvar storageBlobDataContributor = subscriptionResourceId(\n  'Microsoft.Authorization/roleDefinitions',\n  'ba92f5b4-2d11-453d-a403-e96b0029c9fe'\n)\n\nresource assignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {\n  scope: storage\n  // The name must be a deterministic GUID, or redeployment fails\n  name: guid(storage.id, principalId, storageBlobDataContributor)\n  properties: {\n    roleDefinitionId: storageBlobDataContributor\n    principalId: principalId\n    principalType: 'ServicePrincipal'\n  }\n}"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "Deployment mode is not stack update",
+      "body": [
+        "A CloudFormation stack update is authoritative: remove a resource from the template and it is deleted. Bicep and ARM deploy in **incremental** mode by default, which is additive — removing a resource from the template leaves it running.",
+        "This catches people twice. First when a resource they deleted from the template is still costing money weeks later. Second when they discover **complete** mode and use it to fix that, only to find it deletes *everything* in the resource group that is not in the template — including things another team deployed there.",
+        "The workable discipline: one resource group per template, so complete mode is safe, or accept incremental mode and clean up deliberately. Deployment stacks are the newer answer and manage a resource lifecycle explicitly, closest to a CloudFormation stack's semantics."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Two things you will miss",
+      "body": [
+        "**StackSets.** There is no first-class way to deploy one template across many subscriptions and regions. The answers are a pipeline loop, deployment stacks at management group scope, or Azure Landing Zones tooling — all more assembly than a StackSet.",
+        "**Generated IAM.** `bucket.grantRead(fn)` wrote the two S3 resource ARNs and any KMS grant correctly. Nothing does that here: every role assignment is explicit, and you must remember the data-plane role rather than the management one. Write a module for it early.",
+        "One thing you will not miss: `guid()` for role assignment names is fiddly, but it is nothing compared to recovering a stack from `UPDATE_ROLLBACK_FAILED`."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Workflow translation",
+      "columns": ["AWS", "Azure", "Note"],
+      "rows": [
+        ["cloudformation create-change-set", "az deployment group what-if", "Runs in seconds, no change set object to manage"],
+        ["cloudformation deploy", "az deployment group create", "Incremental by default"],
+        ["cdk diff / cdk deploy", "az deployment group what-if / create", "No synth step"],
+        ["Nested stack", "Bicep module", "Local file or a registry reference"],
+        ["Fn::ImportValue", "Module outputs, or existing resource references", "No export-lock problem"],
+        ["Stack events", "az deployment operation group list", "Read the first failure, not the last"],
+        ["Delete the stack", "Delete the resource group", "Or delete the deployment stack"],
+        ["Drift detection", "Azure Policy audit, or what-if against the template", "Less first-class"],
+        ["cdk bootstrap", "(nothing)", "One fewer prerequisite"]
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "If you are on Terraform, stay on Terraform",
+      "body": [
+        "This advice does not change with direction. If you already manage AWS with Terraform, the `azurerm` provider gives you the same workflow, the same state model and the same review process. Changing IaC tool during a cloud migration means learning two things at once and being unable to tell which one broke.",
+        "The one thing worth checking is state: an S3 backend with DynamoDB locking becomes an Azure Storage backend with blob leases. Same idea, and the migration of the state file itself is a documented, one-off task."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        { "id": "r-tool", "text": "Tool chosen with reasoning written down; Terraform users stay on Terraform" },
+        { "id": "r-mode", "text": "Deployment mode understood; one resource group per template if using complete mode" },
+        { "id": "r-rbac", "text": "A reusable module for role assignments, with deterministic guid() names" },
+        { "id": "r-dataplane", "text": "Role assignments use data-plane roles, not just Contributor" },
+        { "id": "r-whatif", "text": "what-if output reviewed in the pull request, not at deploy time" },
+        { "id": "r-multi", "text": "Multi-subscription deployment approach decided (there is no StackSets)" },
+        { "id": "r-locks", "text": "Resource locks on stateful resources, replacing RemovalPolicy.RETAIN" }
+      ]
+    }
+  ],
+  "related": ["r-foundations-resource-model", "r-identity-model-shift", "r-compute-landing"]
+}

@@ -1,0 +1,136 @@
+{
+  "id": "r-messaging-service-bus",
+  "domainId": "messaging",
+  "direction": "aws-to-azure",
+  "title": "SNS and SQS become one Service Bus topic",
+  "subtitle": "Fan-out stops being an assembly job, and the workarounds you built go away",
+  "difficulty": "intermediate",
+  "readingMinutes": 11,
+  "tags": ["sqs", "sns", "service bus", "fan-out", "sessions", "event grid"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "The AWS fan-out pattern is an assembly: an SNS topic, one SQS queue per consumer, a subscription each, and a queue policy each — because SNS alone is not durable for a subscriber that is down.",
+        "A Service Bus topic with subscriptions is one resource. Each subscription is a durable queue in its own right, with its own dead-letter queue and its own filter. This is the largest structural simplification in the whole reverse journey."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "Fan-out, both ways",
+      "azureTitle": "Azure — one topic",
+      "awsTitle": "AWS — four resources",
+      "azure": [
+        "1. Create a Service Bus topic",
+        "2. Create a subscription per consumer",
+        "3. Add a SQL filter to each subscription",
+        "Each subscription is durable and has its own DLQ",
+        "Done"
+      ],
+      "aws": [
+        "1. Create an SNS topic",
+        "2. Create an SQS queue per consumer",
+        "3. Subscribe each queue, enable raw message delivery",
+        "4. Write a queue policy per queue allowing the topic",
+        "5. Add a filter policy per subscription — on attributes, not the body"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Which of the three Azure services you want",
+      "body": [
+        "Coming from AWS you have SQS, SNS and EventBridge in your head. Azure splits the same ground differently, and picking correctly matters more than the mechanics.",
+        "**Storage Queues** are the closest match to plain SQS: cheap, simple, at-least-once, no frills. If a queue was doing nothing clever on AWS, this is the cost-equivalent target — though note there is no dead-letter queue, which is the one feature you will miss.",
+        "**Service Bus** is where anything with real requirements goes: queues and topics, sessions, duplicate detection, transactions, scheduled delivery at any horizon, and a peek-lock model. Most of the workarounds SQS required stop being necessary here.",
+        "**Event Grid** is the EventBridge equivalent, and the right choice when routing is reactive and content-based rather than a work queue."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "The workarounds you can delete",
+      "body": [
+        "**The 15-minute delay ceiling.** SQS capped `DelaySeconds` at 900, so 'retry this in six hours' meant EventBridge Scheduler or Step Functions. Service Bus schedules a message for any future time natively.",
+        "**Idempotency for duplicates.** Service Bus has duplicate detection over a configurable window on the entity itself. Keep your idempotent consumers — they are still the durable answer — but the window is now a real safety net rather than five minutes on FIFO queues only.",
+        "**Ordering versus throughput.** FIFO queues traded throughput for order. Service Bus sessions give per-session ordering with parallel consumption across sessions, which is the same idea as FIFO message groups but without the FIFO throughput penalty.",
+        "**Send-and-complete atomicity.** Service Bus transactions can span a receive and a send within the same namespace. SQS could not do this at all."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Publishing and consuming",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "SNS publish (what you have)",
+          "code": "import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';\n\nconst sns = new SNSClient({});\n\nawait sns.send(new PublishCommand({\n  TopicArn: process.env.ORDER_EVENTS_TOPIC,\n  Message: JSON.stringify({ orderId: '1001', total: 149.99 }),\n  // Attributes, because filter policies match these and not the body\n  MessageAttributes: {\n    eventType: { DataType: 'String', StringValue: 'OrderPlaced' },\n    total: { DataType: 'Number', StringValue: '149.99' },\n  },\n}));"
+        },
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Service Bus (the equivalent)",
+          "code": "import { ServiceBusClient } from '@azure/service-bus';\nimport { DefaultAzureCredential } from '@azure/identity';\n\nconst client = new ServiceBusClient(namespace, new DefaultAzureCredential());\nconst sender = client.createSender('order-events');\n\nawait sender.sendMessages({\n  body: { orderId: '1001', total: 149.99 },\n  applicationProperties: { eventType: 'OrderPlaced', total: 149.99 },\n  // Scheduling is native and unbounded — no 15-minute ceiling\n  // scheduledEnqueueTimeUtc: new Date(Date.now() + 6 * 60 * 60 * 1000),\n});\n\n// Consuming a subscription: durable, with its own dead-letter queue\nconst receiver = client.createReceiver('order-events', 'invoicing');\nreceiver.subscribe({\n  processMessage: async (message) => {\n    await handle(message.body);\n    await receiver.completeMessage(message);   // the DeleteMessage equivalent\n  },\n  processError: async (error) => console.error(error),\n});"
+        },
+        {
+          "cloud": "azure",
+          "language": "sql",
+          "label": "Subscription filter — SQL over properties",
+          "code": "-- Richer than an SNS filter policy, and still evaluated against\n-- message properties rather than the body.\neventType IN ('OrderPlaced', 'OrderCancelled')\n  AND total >= 100\n  AND region <> 'test'"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "Filters still do not read the body",
+      "body": [
+        "The SNS trap — filter policies match message *attributes*, not the JSON you published — has a direct counterpart here. Service Bus SQL filters evaluate `applicationProperties`, not `body`.",
+        "So if your routing key lives inside the payload, promote it to an application property, exactly as you promoted it to a message attribute on SNS.",
+        "For genuine content-based routing over the event body, the answer is Event Grid — the same conclusion you reached with EventBridge on AWS."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Translation",
+      "columns": ["AWS", "Azure", "Note"],
+      "rows": [
+        ["SQS standard queue", "Storage Queue, or Service Bus queue", "Storage Queue for cost, Service Bus for features"],
+        ["SQS FIFO queue", "Service Bus queue with sessions", "Per-session ordering, better throughput than FIFO"],
+        ["Visibility timeout", "Lock duration (peek-lock)", "Renewable, like extending visibility"],
+        ["DeleteMessage on success", "completeMessage", "Same contract"],
+        ["Redrive policy → DLQ", "MaxDeliveryCount → dead-letter queue", "Built in, no separate queue to create"],
+        ["SNS topic + SQS per consumer", "Service Bus topic + subscriptions", "One resource"],
+        ["SNS filter policy", "SQL filter on the subscription", "Properties, not body — same trap"],
+        ["EventBridge", "Event Grid", "Content-based routing; push model"],
+        ["EventBridge Scheduler", "Scheduled messages, or Logic Apps recurrence", "No 15-minute ceiling"],
+        ["Kinesis Data Streams", "Event Hubs", "Speaks the Kafka protocol too"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "What gets harder",
+      "body": [
+        "**Checkpointing comes back.** A Lambda event source mapping on Kinesis handled offsets invisibly. The Event Hubs SDK wants a blob container to store checkpoints, and managing it is your job again.",
+        "**Cost floor.** Service Bus Standard has a monthly base charge before any messages flow, where SQS was purely per-request. For low-volume queues, Storage Queues are the cheaper equivalent.",
+        "**Per-subscription cost.** Fan-out is simpler to build and not free to run: every subscription is billed and every subscription's dead-letter queue needs monitoring."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Checklist",
+      "items": [
+        { "id": "r-tier", "text": "Storage Queues vs Service Bus decided per queue on features, not habit" },
+        { "id": "r-fanout", "text": "SNS+SQS assemblies collapsed into topics with subscriptions" },
+        { "id": "r-props", "text": "Routing keys promoted to application properties, or moved to Event Grid" },
+        { "id": "r-dlq", "text": "MaxDeliveryCount set and dead-letter queues alarmed on every subscription" },
+        { "id": "r-lock", "text": "Lock duration set from measured processing time" },
+        { "id": "r-sessions", "text": "FIFO ordering requirements re-expressed as sessions" },
+        { "id": "r-checkpoint", "text": "For Event Hubs: checkpoint store provisioned and its lifecycle owned" }
+      ]
+    }
+  ],
+  "related": ["r-compute-landing", "r-observability-app-insights"]
+}

@@ -1,0 +1,192 @@
+{
+  "id": "r-storage-s3-to-blob",
+  "domainId": "storage",
+  "direction": "aws-to-azure",
+  "title": "S3 to Blob Storage",
+  "subtitle": "You get a hierarchy back, and an account that is a throughput boundary",
+  "difficulty": "beginner",
+  "readingMinutes": 10,
+  "tags": [
+    "s3",
+    "blob",
+    "sas",
+    "hierarchical namespace",
+    "storage account"
+  ],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "The flat namespace goes away. A storage account holds containers, containers hold blobs, and with a hierarchical namespace enabled you get real directories with atomic rename — the thing that made Hadoop and Spark output committers awkward on S3.",
+        "In exchange you pick up a concept S3 does not have: the storage account is a scale and throughput boundary, not just a naming one."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "The differences that matter",
+      "azureTitle": "Azure Blob Storage",
+      "awsTitle": "Amazon S3",
+      "azure": [
+        "Account → container → blob",
+        "Container names unique within your account",
+        "Block, append and page blob types",
+        "Optional hierarchical namespace with atomic directory rename",
+        "SAS tokens can cover a container and several permissions",
+        "Account has ingress, egress and request limits"
+      ],
+      "aws": [
+        "Bucket → key",
+        "Bucket names globally unique across all customers",
+        "One object type",
+        "Flat namespace; 'rename' is copy-then-delete",
+        "Presigned URLs cover one object and one operation",
+        "Effectively unlimited per bucket"
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "The storage account is a scale boundary",
+      "body": [
+        "A single S3 bucket absorbs essentially any throughput you throw at it. A storage account has published limits on ingress, egress and requests per second, and hitting them produces throttling with a `ServerBusy` response rather than a gradual slowdown.",
+        "For most applications this never matters. For anything that was doing serious volume against one bucket, plan the account layout: split by workload, or by hot-versus-archive, rather than assuming one account per environment is enough.",
+        "This is the mirror of the S3 global-namespace problem — a constraint that lives in a different place, not a constraint that disappeared."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "Hierarchical namespace is a one-way door",
+      "body": [
+        "The hierarchical namespace — the thing that gives you directories, atomic rename and POSIX ACLs — must be enabled **when the account is created**. It cannot be turned on afterwards.",
+        "If there is any chance the data will be used for analytics, enable it. The cost is that a few features behave differently, and the benefit is that Spark, Databricks and Synapse jobs stop needing S3-specific committers.",
+        "Exactly the same class of mistake as forgetting to enable S3 Object Lock at bucket creation."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The same four operations",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "typescript",
+          "label": "S3 (what you have)",
+          "code": "import {\n  S3Client, PutObjectCommand, GetObjectCommand,\n  DeleteObjectCommand, paginateListObjectsV2,\n} from '@aws-sdk/client-s3';\n\nconst s3 = new S3Client({});\nconst Bucket = 'my-app-uploads';\n\nawait s3.send(new PutObjectCommand({\n  Bucket, Key: 'customers/42/avatar.png',\n  Body: bytes, ContentType: 'image/png',\n}));\n\nconst got = await s3.send(new GetObjectCommand({ Bucket, Key: 'customers/42/avatar.png' }));\nconst buffer = Buffer.from(await got.Body!.transformToByteArray());\n\nfor await (const page of paginateListObjectsV2({ client: s3 }, { Bucket, Prefix: 'customers/42/' })) {\n  for (const object of page.Contents ?? []) console.log(object.Key, object.Size);\n}\n\nawait s3.send(new DeleteObjectCommand({ Bucket, Key: 'customers/42/avatar.png' }));"
+        },
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "Blob Storage (the equivalent)",
+          "code": "import { DefaultAzureCredential } from '@azure/identity';\nimport { BlobServiceClient } from '@azure/storage-blob';\n\nconst service = new BlobServiceClient(\n  'https://stpaymentsprod.blob.core.windows.net',\n  new DefaultAzureCredential(),\n);\nconst container = service.getContainerClient('uploads');\n\n// Upload — uploadData handles chunking for large payloads\nawait container.getBlockBlobClient('customers/42/avatar.png').uploadData(bytes, {\n  blobHTTPHeaders: { blobContentType: 'image/png' },\n});\n\n// Download\nconst buffer = await container\n  .getBlockBlobClient('customers/42/avatar.png')\n  .downloadToBuffer();\n\n// List — an async iterable of blobs, not of pages\nfor await (const blob of container.listBlobsFlat({ prefix: 'customers/42/' })) {\n  console.log(blob.name, blob.properties.contentLength);\n}\n\nawait container.deleteBlob('customers/42/avatar.png');"
+        },
+        {
+          "cloud": "azure",
+          "language": "typescript",
+          "label": "User-delegation SAS — the presigned URL replacement",
+          "code": "import {\n  BlobSASPermissions, generateBlobSASQueryParameters, SASProtocol,\n} from '@azure/storage-blob';\n\n// Signed with Entra credentials rather than the account key, so it can\n// be revoked and does not depend on a shared secret. Prefer this over\n// an account-key SAS, which is the closest thing to a leaked root key.\nconst startsOn = new Date();\nconst expiresOn = new Date(Date.now() + 15 * 60 * 1000);\nconst delegationKey = await service.getUserDelegationKey(startsOn, expiresOn);\n\nconst sas = generateBlobSASQueryParameters({\n  containerName: 'uploads',\n  blobName: `customers/${customerId}/avatar.png`,\n  permissions: BlobSASPermissions.parse('cw'),\n  protocol: SASProtocol.Https,\n  startsOn,\n  expiresOn,\n}, delegationKey, accountName).toString();\n\nconst url = `${container.url}/customers/${customerId}/avatar.png?${sas}`;"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "SAS is more powerful than a presigned URL, which is the problem",
+      "body": [
+        "A presigned URL covers one object and one operation, and expires with the credentials that signed it. That constraint was doing you a favour.",
+        "A SAS token can cover a whole container, several permissions and an arbitrary expiry. An **account SAS** signed with the account key can cover everything, cannot be revoked without rotating the key, and will happily be valid for a year if someone sets it that way.",
+        "Use **user-delegation SAS** — signed with Entra credentials, scoped, and revocable. Treat account keys the way you treated IAM user access keys: an exception requiring justification."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Feature translation",
+      "columns": [
+        "AWS",
+        "Azure",
+        "Note"
+      ],
+      "rows": [
+        [
+          "S3 Versioning",
+          "Blob versioning",
+          "Same idea; pair with a lifecycle rule to expire old versions"
+        ],
+        [
+          "Block Public Access",
+          "Allow blob public access (off by default)",
+          "Same default, same advice: front it with a CDN instead"
+        ],
+        [
+          "S3 Lifecycle configuration",
+          "Lifecycle management policy",
+          "Direct match"
+        ],
+        [
+          "Storage classes",
+          "Access tiers (Hot / Cool / Cold / Archive)",
+          "No Intelligent-Tiering equivalent — write the rules"
+        ],
+        [
+          "S3 Object Lock",
+          "Immutable storage with policies",
+          "Enable at creation, like the hierarchical namespace"
+        ],
+        [
+          "S3 Event Notifications",
+          "Event Grid system topic on the account",
+          "Push to Functions, queues or webhooks"
+        ],
+        [
+          "CloudFront + OAC",
+          "Front Door or Azure CDN with private origin",
+          "The right pattern for public content, both ways"
+        ],
+        [
+          "aws s3 sync / DataSync",
+          "azcopy sync / Azure Storage Mover",
+          "azcopy reads S3 directly, which simplifies migration"
+        ]
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Account setup checklist",
+      "items": [
+        {
+          "id": "r-hns",
+          "text": "Hierarchical namespace decided at creation time (analytics workloads: yes)"
+        },
+        {
+          "id": "r-public",
+          "text": "Public blob access left disabled; CDN or Front Door in front of public content"
+        },
+        {
+          "id": "r-sas",
+          "text": "User-delegation SAS in use; account keys treated as an exception"
+        },
+        {
+          "id": "r-tiers",
+          "text": "Lifecycle policy written — nothing tiers automatically here"
+        },
+        {
+          "id": "r-scale",
+          "text": "Account limits checked against expected throughput; split accounts if needed"
+        },
+        {
+          "id": "r-dataroles",
+          "text": "Data-plane roles (Storage Blob Data …) assigned, not just Contributor"
+        },
+        {
+          "id": "r-endpoint",
+          "text": "Private endpoint configured if the account should not be reachable publicly"
+        }
+      ]
+    }
+  ],
+  "related": [
+    "r-identity-model-shift",
+    "r-security-secrets",
+    "r-appdev-credentials-in-code"
+  ]
+}

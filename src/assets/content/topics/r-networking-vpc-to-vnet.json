@@ -1,0 +1,116 @@
+{
+  "id": "r-networking-vpc-to-vnet",
+  "domainId": "networking",
+  "direction": "aws-to-azure",
+  "title": "VPC to VNet",
+  "subtitle": "Regional subnets, no route tables to write, and one NSG instead of two objects",
+  "difficulty": "intermediate",
+  "readingMinutes": 11,
+  "tags": ["vpc", "vnet", "subnet", "nsg", "nat", "private endpoint"],
+  "order": 1,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "Networking is where this direction feels easiest. A subnet spans the whole region, so the subnet-per-availability-zone arithmetic disappears. There is no internet gateway to attach and no route table to write before anything can reach the internet. And the stateless-NACL return-path bug — the one that made connections open and then hang — simply does not exist, because there is only one firewall object and it is stateful.",
+        "What you give up is mostly the security-group-references-security-group pattern, and the free S3 gateway endpoint."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "Component mapping",
+      "columns": ["AWS", "Azure", "Note"],
+      "rows": [
+        ["VPC", "Virtual network", "Same primitive, fewer required parts"],
+        ["Subnet (one AZ)", "Subnet (whole region)", "Multi-zone is a per-service setting, not a subnet layout"],
+        ["Internet gateway + route", "(implicit)", "Nothing to attach; see the outbound-access warning"],
+        ["Route table", "Route table (optional)", "System routes handle the common cases"],
+        ["NAT gateway", "NAT gateway", "Also billed hourly plus per GB"],
+        ["Security group + Network ACL", "Network security group", "One object: stateful, with priorities and deny"],
+        ["Security group referencing another", "Application security group", "Similar, but VNet-scoped only"],
+        ["VPC endpoint (gateway, free)", "(no equivalent)", "Every private endpoint is billed"],
+        ["VPC endpoint (interface)", "Private endpoint", "With automatic private DNS integration"],
+        ["VPC peering", "VNet peering", "Routes propagate automatically; still non-transitive"],
+        ["Transit Gateway", "Virtual WAN, or hub-and-spoke with an NVA", "Same role"],
+        ["ALB / NLB", "Application Gateway / Load Balancer", "WAF is built into Application Gateway"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "danger",
+      "heading": "Do not rely on default outbound access",
+      "body": [
+        "A VM in a VNet with no explicit outbound configuration currently gets internet access via an implicit, platform-provided address. It feels like the convenience you wanted after writing route tables on AWS.",
+        "It is being retired for new deployments, the address is not yours and can change, and nothing about it is under your control. Anything that needs a stable egress IP — a partner allowlist, for instance — will break.",
+        "Provision outbound access deliberately: a NAT gateway on the subnet, or explicit outbound rules on a load balancer. This is the one place where Azure's convenience will bite you if you accept the default."
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "One firewall object, with priorities",
+      "body": [
+        "An NSG has numbered rules, allow and deny, and attaches to a subnet or a NIC. It is stateful, so return traffic is implicit — the ephemeral-port rule you had to write on every NACL is gone.",
+        "Two habits need adjusting. First, **priority ordering is real**: a broad allow at priority 100 shadows a narrower deny at 200. IAM-style union semantics, where more rules only ever mean more access, do not apply — the first matching rule wins.",
+        "Second, **you lose group-to-group references**. `sg-database allows 5432 from sg-app` was clean, self-documenting and survived autoscaling. Application Security Groups get close, but they are scoped to a single VNet, so cross-VNet rules go back to address prefixes. Expect more CIDR-based rules than you are used to, and plan address space so those ranges stay meaningful."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "The minimum VNet, and the tiering rules",
+      "samples": [
+        {
+          "cloud": "aws",
+          "language": "bash",
+          "label": "What this took on AWS",
+          "code": "# VPC, subnets per AZ, internet gateway, route tables, associations,\n# NAT gateway, and a route for the private subnet — before a single\n# instance can reach anything.\naws ec2 create-vpc --cidr-block 10.20.0.0/16\naws ec2 create-subnet --availability-zone eu-west-1a ...\naws ec2 create-internet-gateway && aws ec2 attach-internet-gateway ...\naws ec2 create-route-table && aws ec2 create-route --gateway-id ...\naws ec2 create-nat-gateway ... && aws ec2 create-route --nat-gateway-id ..."
+        },
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "Azure",
+          "code": "# One command creates the network and a regional subnet.\naz network vnet create \\\n  --resource-group rg-payments-prod \\\n  --name vnet-payments \\\n  --address-prefix 10.20.0.0/16 \\\n  --subnet-name snet-app \\\n  --subnet-prefix 10.20.0.0/20\n\n# Outbound, provisioned deliberately rather than inherited\naz network public-ip create -g rg-payments-prod -n pip-nat --sku Standard\naz network nat gateway create \\\n  -g rg-payments-prod -n natgw-payments --public-ip-addresses pip-nat\naz network vnet subnet update \\\n  -g rg-payments-prod --vnet-name vnet-payments -n snet-app \\\n  --nat-gateway natgw-payments"
+        },
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "Tiered access with application security groups",
+          "code": "# The closest thing to referencing one security group from another.\naz network asg create -g rg-payments-prod -n asg-app\naz network asg create -g rg-payments-prod -n asg-db\n\naz network nsg rule create \\\n  -g rg-payments-prod --nsg-name nsg-db --name allow-app \\\n  --priority 100 --access Allow --protocol Tcp \\\n  --source-asgs asg-app --destination-port-ranges 5432\n\n# Note the priority. A broader Allow at a lower number wins over a\n# narrower Deny at a higher one — first match, not union."
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "There is no free gateway endpoint",
+      "body": [
+        "On AWS, adding a gateway VPC endpoint for S3 and DynamoDB costs nothing and removes the per-gigabyte NAT charge on that traffic. It is the single easiest cost saving in a new AWS estate.",
+        "Azure has no equivalent. **Service endpoints** keep traffic on the Azure backbone and are free, but they do not give the resource a private IP and they are account-wide rather than per-resource. **Private endpoints** give you the private IP and DNS integration you want, and are billed hourly plus per gigabyte.",
+        "So the reflex 'add an endpoint, save money' does not transfer. Private endpoints here are a security control you pay for, not a cost optimisation."
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Subnets that must be named exactly",
+      "body": [
+        "Several Azure services require a dedicated subnet with a specific name: `AzureBastionSubnet` (/26 or larger), `GatewaySubnet` for VPN and ExpressRoute, `AzureFirewallSubnet`. The names are not conventions — the platform matches on them.",
+        "Retrofitting these into a VNet whose address space is already carved up is painful. Reserve the ranges when you plan the CIDR, even if you will not deploy Bastion or a firewall for months."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "VNet checklist",
+      "items": [
+        { "id": "r-cidr", "text": "CIDR planned across subscriptions with no overlaps" },
+        { "id": "r-reserved", "text": "Reserved ranges for AzureBastionSubnet, GatewaySubnet, AzureFirewallSubnet" },
+        { "id": "r-outbound", "text": "Outbound access provisioned explicitly — not relying on default outbound" },
+        { "id": "r-nsg", "text": "NSG rule priorities reviewed; no broad allow shadowing a narrower deny" },
+        { "id": "r-asg", "text": "Application security groups used instead of address ranges where possible" },
+        { "id": "r-pe", "text": "Private endpoints for PaaS services, with private DNS zones linked to the VNet" },
+        { "id": "r-flow", "text": "Flow logs enabled — the VPC Flow Logs equivalent" },
+        { "id": "r-bastion", "text": "Bastion or a jump host budgeted; there is no free Session Manager here" }
+      ]
+    }
+  ],
+  "related": ["r-foundations-resource-model", "r-compute-landing", "r-operations-cost-model"]
+}

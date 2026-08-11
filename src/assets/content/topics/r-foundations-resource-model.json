@@ -1,0 +1,123 @@
+{
+  "id": "r-foundations-resource-model",
+  "domainId": "foundations",
+  "direction": "aws-to-azure",
+  "title": "You get resource groups back",
+  "subtitle": "How an account-per-workload estate collapses into subscriptions and groups",
+  "difficulty": "beginner",
+  "readingMinutes": 9,
+  "tags": ["resource group", "subscription", "management group", "tags", "isolation"],
+  "order": 2,
+  "sections": [
+    {
+      "kind": "prose",
+      "body": [
+        "On AWS you probably ended up with a lot of accounts. Accounts are free, they are the only real isolation boundary, and the standard guidance pushes you towards one per environment per workload. Grouping within an account was tags, and lifecycle was a CloudFormation stack.",
+        "Azure inverts this. Subscriptions are heavier than accounts and you will have fewer of them; resource groups do the grouping and the lifecycle for free inside each one. The migration question is which of your account boundaries were about isolation and which were about organisation — the second kind become resource groups, the first kind stay subscriptions."
+      ]
+    },
+    {
+      "kind": "table",
+      "heading": "What maps to what",
+      "columns": ["AWS", "Azure", "Note"],
+      "rows": [
+        ["Organizations OU", "Management group", "Direct match; Azure Policy inherits down the tree"],
+        ["Account (isolation boundary)", "Subscription", "Weaker isolation — identity comes from the shared tenant"],
+        ["Account (organisation boundary)", "Resource group", "This is usually the right target and costs nothing"],
+        ["CloudFormation stack (lifecycle)", "Resource group, or a deployment stack", "Deleting the group deletes its contents"],
+        ["Tags (for cost)", "Resource group, or tags", "Cost by resource group is free and needs no activation"],
+        ["SCP", "Azure Policy (deny effect)", "Azure Policy also audits and remediates"],
+        ["AWS Config rule", "Azure Policy (audit effect)", "One service instead of two"]
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "warning",
+      "heading": "A subscription is not an account",
+      "body": [
+        "The instinct is to map one AWS account to one subscription and be done. That over-provisions subscriptions and misses the point of resource groups.",
+        "But the reverse mistake is worse: collapsing everything into a single subscription because resource groups feel like enough separation. They are not an isolation boundary — a compromised identity with subscription-scope rights reaches every group inside it, and quotas are shared across the whole subscription.",
+        "The workable rule: **subscription per environment** (at minimum, production separate), **resource group per workload** within each. That gets you the isolation you actually relied on with far fewer top-level objects to manage."
+      ]
+    },
+    {
+      "kind": "compare",
+      "heading": "The same estate, both ways",
+      "azureTitle": "Azure",
+      "awsTitle": "AWS, as you have it",
+      "azure": [
+        "Management group: Workloads → Prod / Non-Prod",
+        "Subscription: sub-prod, sub-dev",
+        "rg-payments-prod, rg-orders-prod, rg-shared-prod",
+        "Built-in roles assigned at resource group scope",
+        "Cost analysis grouped by resource group, free",
+        "Azure Policy at management group scope"
+      ],
+      "aws": [
+        "OU: Workloads → Prod / Non-Prod",
+        "Account per workload per environment (often a dozen+)",
+        "Tags: Workload=payments, Environment=prod",
+        "Permission sets per account via Identity Center",
+        "Cost Explorer by account, then by activated tags",
+        "SCPs at the OU, Config rules for detection"
+      ]
+    },
+    {
+      "kind": "prose",
+      "heading": "Lifecycle comes back, with sharper edges",
+      "body": [
+        "Deleting a resource group deletes everything in it. That is the feature you wanted when you were reconstructing lifecycle from CloudFormation stacks — and it is more dangerous than a stack delete, because there is no per-resource retention policy to protect a database.",
+        "The protection is a **resource lock**: `CanNotDelete` or `ReadOnly`, applied to a resource or a group, and honoured regardless of the caller's role. Put a `CanNotDelete` lock on anything stateful in production. It is the closest thing to `RemovalPolicy.RETAIN` and, unlike that, it is not part of your template by default.",
+        "The other sharp edge is deployment mode. Bicep and ARM deploy in *incremental* mode by default, which is additive: removing a resource from the template does not delete it. *Complete* mode does delete anything in the group that is not in the template — powerful, and capable of removing things another team put there."
+      ]
+    },
+    {
+      "kind": "code",
+      "heading": "Protecting what matters",
+      "samples": [
+        {
+          "cloud": "azure",
+          "language": "bash",
+          "label": "Resource locks",
+          "code": "# Group-level: nothing in here can be deleted while the lock exists\naz lock create \\\n  --name no-delete-prod \\\n  --resource-group rg-payments-prod \\\n  --lock-type CanNotDelete\n\n# Locks are honoured even for Owners — removing one is a separate,\n# auditable action. This is the point.\naz lock list --resource-group rg-payments-prod --output table"
+        },
+        {
+          "cloud": "azure",
+          "language": "json",
+          "label": "Azure Policy: require a tag (the SCP equivalent)",
+          "code": "{\n  \"if\": {\n    \"field\": \"tags['CostCentre']\",\n    \"exists\": \"false\"\n  },\n  \"then\": {\n    \"effect\": \"deny\"\n  }\n}"
+        },
+        {
+          "cloud": "aws",
+          "language": "json",
+          "label": "The SCP you are replacing",
+          "code": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [{\n    \"Effect\": \"Deny\",\n    \"Action\": \"ec2:RunInstances\",\n    \"Resource\": \"arn:aws:ec2:*:*:instance/*\",\n    \"Condition\": {\n      \"Null\": { \"aws:RequestTag/Environment\": \"true\" }\n    }\n  }]\n}"
+        }
+      ]
+    },
+    {
+      "kind": "callout",
+      "tone": "tip",
+      "heading": "Azure Policy does what two AWS services did",
+      "body": [
+        "An SCP could only deny. AWS Config could only detect, after the fact. Azure Policy has `deny`, `audit`, `append`, `modify` and `deployIfNotExists` effects in one product.",
+        "The `modify` and `deployIfNotExists` effects are genuinely new capability: a policy can add a missing tag, or deploy a diagnostic setting onto every resource that lacks one. That was a Systems Manager Automation runbook on AWS.",
+        "The trade: deny only applies at creation time. A policy added later leaves existing non-compliant resources alone until you run a remediation task."
+      ]
+    },
+    {
+      "kind": "checklist",
+      "heading": "Decisions before the second workload",
+      "items": [
+        { "id": "r-mg", "text": "Management group hierarchy created, mirroring your OU structure" },
+        { "id": "r-subs", "text": "Subscription split agreed — production separate at minimum" },
+        { "id": "r-rgs", "text": "Resource groups drawn around shared lifecycles, not around teams" },
+        { "id": "r-locks", "text": "CanNotDelete locks on stateful production resources" },
+        { "id": "r-mode", "text": "Deployment mode understood; complete mode used only where intended" },
+        { "id": "r-policy", "text": "At least one Azure Policy assignment replacing your baseline SCPs" },
+        { "id": "r-quota", "text": "Subscription quotas checked against the workloads being consolidated into it" }
+      ]
+    }
+  ],
+  "related": ["r-foundations-first-week", "r-devops-iac", "r-operations-cost-model"]
+}

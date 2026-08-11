@@ -33,8 +33,12 @@
  */
 
 /* @import "@ionic/angular/css/palettes/dark.always.css"; */
-/* @import "@ionic/angular/css/palettes/dark.class.css"; */
-@import '@ionic/angular/css/palettes/dark.system.css';
+/* @import "@ionic/angular/css/palettes/dark.system.css"; */
+@import '@ionic/angular/css/palettes/dark.class.css';
+/* Class-based rather than media-query-based: ThemeService toggles
+ * `ion-palette-dark` on <html> explicitly (for 'light'/'dark') and computes it
+ * from the OS preference itself (for 'system'), so an explicit user choice can
+ * override the OS setting either way. See core/services/theme.service.ts. */
 
 /* ---------------------------------------------------------------------------
  * Shared content styles.
@@ -119,4 +123,54 @@
 .a2a-scroll-x {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+/* ---------------------------------------------------------------------------
+ * Card elevation + interaction.
+ *
+ * One shared treatment applied to every card-shaped surface (mapping cards,
+ * topic cards, domain tiles, stat tiles, playbook/toolkit rows) so lift and
+ * motion read as one system rather than each component inventing its own.
+ * Hover lift is gated on `(hover: hover)` so it never sticks on touch.
+ * ------------------------------------------------------------------------ */
+
+.a2a-surface {
+  background: var(--ion-card-background, var(--ion-background-color, #fff));
+  border: 1px solid var(--a2a-hairline);
+  border-radius: var(--a2a-radius);
+  box-shadow: var(--a2a-shadow-sm);
+  transition: transform var(--a2a-transition), box-shadow var(--a2a-transition),
+    border-color var(--a2a-transition);
+}
+
+a.a2a-surface,
+button.a2a-surface {
+  display: block;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  a.a2a-surface:hover,
+  button.a2a-surface:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--a2a-shadow-md);
+    border-color: var(--a2a-azure-border);
+  }
+}
+
+a.a2a-surface:active,
+button.a2a-surface:active {
+  transform: translateY(0);
+  box-shadow: var(--a2a-shadow-sm);
+}
+
+/* Consistent keyboard focus ring across every interactive surface — buttons,
+   links and Ionic's own custom elements alike. */
+a:focus-visible,
+button:focus-visible,
+.a2a-surface:focus-visible {
+  outline: 2px solid var(--ion-color-primary);
+  outline-offset: 2px;
+  border-radius: var(--a2a-radius-sm);
 }

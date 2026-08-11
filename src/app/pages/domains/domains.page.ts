@@ -30,7 +30,7 @@ import { ContentRepository } from '../../core/data/content.repository';
 
       <div class="grid">
         @for (domain of domains(); track domain.id) {
-          <a class="card" [routerLink]="['/domain', domain.id]">
+          <a class="card a2a-surface" [routerLink]="['/domain', domain.id]">
             <div class="icon" [style.color]="'var(--ion-color-' + domain.color + ')'">
               <ion-icon [name]="domain.icon" />
             </div>
@@ -70,8 +70,6 @@ import { ContentRepository } from '../../core/data/content.repository';
       align-items: center;
       gap: 0.8rem;
       padding: 0.85rem 0.9rem;
-      border-radius: var(--a2a-radius);
-      border: 1px solid var(--ion-color-step-150, rgba(127, 127, 127, 0.18));
       text-decoration: none;
       color: var(--ion-text-color);
     }
@@ -83,7 +81,14 @@ import { ContentRepository } from '../../core/data/content.repository';
       width: 2.6rem;
       height: 2.6rem;
       border-radius: 12px;
-      background: var(--ion-color-step-50, rgba(127, 127, 127, 0.08));
+      background: var(--ion-color-step-100, rgba(127, 127, 127, 0.1));
+      transition: transform var(--a2a-transition);
+    }
+
+    @media (hover: hover) {
+      a.a2a-surface:hover .icon {
+        transform: scale(1.06);
+      }
     }
 
     .icon ion-icon {
@@ -113,6 +118,13 @@ import { ContentRepository } from '../../core/data/content.repository';
       flex: 0 0 auto;
       font-size: 1rem;
       opacity: 0.35;
+      transition: transform var(--a2a-transition);
+    }
+
+    @media (hover: hover) {
+      a.a2a-surface:hover .chevron {
+        transform: translateX(2px);
+      }
     }
   `,
 })
